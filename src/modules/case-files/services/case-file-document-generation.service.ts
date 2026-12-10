@@ -17,11 +17,11 @@ import { readDocumentPdfBuffer } from '../../documents/helpers/document-file-rea
 import {
   extractPdfPages,
   formatPageRanges,
-  loadPdfForEditing,
   mergePdfBuffers,
   toSafeFileName,
 } from '../../documents/helpers/pdf-page-tools.helper';
 import { DocumentDerivedStorageService } from '../../documents/services/document-derived-storage.service';
+import { PdfEditingLoaderService } from '../../documents/services/pdf-editing-loader.service';
 import { groupSelectionsIntoDocuments } from '../helpers/page-selection.validator';
 import { CaseFileDocument } from '../models/case-file-document.model';
 import { CaseFile } from '../models/case-file.model';
@@ -53,6 +53,7 @@ export class CaseFileDocumentGenerationService {
     private readonly statusService: CaseFileStatusService,
     private readonly derivedStorage: DocumentDerivedStorageService,
     private readonly auditService: AuditService,
+    private readonly pdfLoader: PdfEditingLoaderService,
   ) {}
 
   async generate(
@@ -265,7 +266,10 @@ export class CaseFileDocumentGenerationService {
             document.id,
             {
               document,
-              pdf: await loadPdfForEditing(readDocumentPdfBuffer(document)),
+              pdf: await this.pdfLoader.load(
+                readDocumentPdfBuffer(document),
+                document.originalName,
+              ),
             },
           ] as const,
       ),

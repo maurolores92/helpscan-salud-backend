@@ -7,6 +7,7 @@ import { resolveSafeStorageFilePath } from '../../common/utils/storage-path.util
 import { AuditService } from '../audit/audit.service';
 import { AuditAction } from '../audit/audit.model';
 import { Document } from './document.model';
+import { assertNotSigned } from './helpers/signed-document.guard';
 import { QueryDocumentDto } from './dto/query-document.dto';
 import { ValidateDocumentDto } from './dto/validate-document.dto';
 import { RejectDocumentDto } from './dto/reject-document.dto';
@@ -120,6 +121,7 @@ export class DocumentsService {
 
   async remove(id: number, companyId: number, actorUserId?: number) {
     const doc = await this.findById(id, companyId);
+    assertNotSigned([doc]);
     await this.destroyWithFile(doc);
 
     await this.auditService.log({
@@ -143,6 +145,7 @@ export class DocumentsService {
     const docs = await this.documentModel.findAll({
       where: { id: ids, companyId: scopedCompanyId },
     });
+    assertNotSigned(docs);
 
     for (const doc of docs) {
       await this.destroyWithFile(doc);

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { UsersController } from './users.controller';
+import { UserSignatureController } from './user-signature.controller';
 import { SequelizeModule } from '@nestjs/sequelize';
 import { Role } from '../role/role.model';
 import { Users } from './users.model';
@@ -13,6 +14,7 @@ import {
   UsersCustomRolesService,
   UsersAuthProfileService,
   UsersLifecycleService,
+  UserSignatureService,
 } from './services';
 
 @Module({
@@ -23,12 +25,13 @@ import {
     NotificationsModule,
     PlansModule,
   ],
-  controllers: [UsersController],
+  controllers: [UsersController, UserSignatureController],
   providers: [
     UsersService,
     UsersCustomRolesService,
     UsersAuthProfileService,
     UsersLifecycleService,
+    UserSignatureService,
   ],
   exports: [
     SequelizeModule,
@@ -36,6 +39,7 @@ import {
     UsersCustomRolesService,
     UsersAuthProfileService,
     UsersLifecycleService,
+    UserSignatureService,
   ],
 })
 export class UsersModule {}

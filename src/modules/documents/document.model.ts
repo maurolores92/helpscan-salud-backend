@@ -81,6 +81,19 @@ export interface DocumentSourcePart {
   pages: number[];
 }
 
+/** Datos de la firma electrónica de un documento (o heredada del lote firmado del que se separó). */
+export interface DocumentSignatureInfo {
+  signerName: string;
+  signedAt: string;
+  /** Hoja donde se estampó la firma (en el documento firmado originalmente). */
+  page: number;
+  /** SHA-256 del PDF sellado. */
+  sha256: string;
+  certificateSubject: string;
+  /** Documento firmado del que proviene, si este se obtuvo al separar sus hojas. */
+  inheritedFromDocumentId?: number;
+}
+
 @Table({
   timestamps: true,
   tableName: 'documents',
@@ -179,6 +192,16 @@ export class Document extends Model {
     field: 'discarded_pages',
   })
   declare discardedPages: number[] | null;
+
+  /** Firma electrónica: si tiene valor, el PDF está sellado y no admite cambios. */
+  @Column({ type: DataType.DATE, allowNull: true, field: 'signed_at' })
+  declare signedAt: Date | null;
+
+  @Column({ type: DataType.INTEGER, allowNull: true, field: 'signed_by_user_id' })
+  declare signedByUserId: number | null;
+
+  @Column({ type: DataType.JSONB, allowNull: true, field: 'signature_info' })
+  declare signatureInfo: DocumentSignatureInfo | null;
 
   /** Tipo de documento clínico asignado (manualmente o sugerido por IA). */
   @ForeignKey(() => ClinicalDocumentType)

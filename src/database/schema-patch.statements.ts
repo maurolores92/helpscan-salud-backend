@@ -250,6 +250,10 @@ export const SCHEMA_PATCH_STATEMENTS: string[] = [
   `ALTER TABLE "documents" ADD COLUMN IF NOT EXISTS "page_texts" JSONB;`,
   // Hojas descartadas de un lote (en blanco, separadores, duplicadas): el PDF original no se modifica.
   `ALTER TABLE "documents" ADD COLUMN IF NOT EXISTS "discarded_pages" INTEGER[];`,
+  // Firma electrónica: quién firmó, cuándo y los datos del sello (el PDF firmado queda bloqueado)
+  `ALTER TABLE "documents" ADD COLUMN IF NOT EXISTS "signed_at" TIMESTAMPTZ;`,
+  `ALTER TABLE "documents" ADD COLUMN IF NOT EXISTS "signed_by_user_id" INTEGER REFERENCES "users" ("id") ON DELETE SET NULL;`,
+  `ALTER TABLE "documents" ADD COLUMN IF NOT EXISTS "signature_info" JSONB;`,
   `ALTER TABLE "documents" ADD COLUMN IF NOT EXISTS "suggested_patient_id" INTEGER REFERENCES "patients" ("id") ON DELETE SET NULL;`,
   `ALTER TABLE "documents" ADD COLUMN IF NOT EXISTS "patient_match" JSONB;`,
   `ALTER TABLE "documents" ADD COLUMN IF NOT EXISTS "detected_patient" JSONB;`,
@@ -259,6 +263,8 @@ export const SCHEMA_PATCH_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS "idx_documents_company_clinical_type" ON "documents" ("company_id", "clinical_document_type_id");`,
   `CREATE INDEX IF NOT EXISTS "idx_case_files_company_status" ON "case_files" ("company_id", "status");`,
   `CREATE INDEX IF NOT EXISTS "idx_case_files_company_patient" ON "case_files" ("company_id", "patient_id");`,
+  // Firma manuscrita del usuario (PNG cifrado en la carpeta de su compañía)
+  `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "signature_path" VARCHAR(255);`,
   `ALTER TABLE "case_file_documents" ADD COLUMN IF NOT EXISTS "pages" JSONB;`,
   `ALTER TABLE "case_file_documents" ADD COLUMN IF NOT EXISTS "title" VARCHAR(200);`,
   // Un mismo lote puede aportar varias selecciones de hojas al mismo requisito: la unicidad aplica solo a documentos completos.

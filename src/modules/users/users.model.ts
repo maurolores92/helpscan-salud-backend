@@ -64,6 +64,10 @@ export class Users extends Model {
   @Column({ type: DataType.STRING, allowNull: true })
   declare document: string | null;
 
+  /** Ruta relativa (cifrada en reposo) del PNG de la firma manuscrita del usuario. */
+  @Column({ type: DataType.STRING(255), allowNull: true, field: 'signature_path' })
+  declare signaturePath: string | null;
+
   @Column(DataType.VIRTUAL)
   get statusInfo() {
     return UserStatusInfo[this.getDataValue('status') as UserStatus] || UserStatusInfo[UserStatus.INACTIVE];

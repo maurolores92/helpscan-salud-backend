@@ -183,6 +183,12 @@ export const permissionsData = [
     categoria: CategoriaPermiso.DOCUMENTS,
   },
   {
+    name: 'SIGN_DOCUMENT',
+    displayName: 'Firmar Documentos',
+    description: 'Permite estampar la firma propia en un PDF y sellarlo electrónicamente (queda bloqueado)',
+    categoria: CategoriaPermiso.DOCUMENTS,
+  },
+  {
     name: 'DELETE_DOCUMENT',
     displayName: 'Eliminar Documentos',
     description: 'Permite eliminar archivos PDF y liberar espacio de almacenamiento',

@@ -375,6 +375,7 @@ export class AuthService {
         role: user.role ? user.role.slug : null,
         isAdmin: user.isAdmin,
         image: user.image || null,
+        hasSignature: Boolean(user.signaturePath),
         permissions: mergedPermissions,
       };
     } catch (error) {

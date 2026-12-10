@@ -23,6 +23,7 @@ import { FtpDevicesModule } from './ftp-devices/ftp-devices.module';
 import { PatientsModule } from './patients/patients.module';
 import { BenefitTypesModule } from './benefit-types/benefit-types.module';
 import { CaseFilesModule } from './case-files/case-files.module';
+import { DocumentSignaturesModule } from './document-signatures/document-signatures.module';
 import { ChannelsModule } from './channels/channels.module';
 import { DemoRequestsModule } from './demo-requests/demo-requests.module';
 import { SecurityModule } from './security/security.module';
@@ -50,6 +51,7 @@ import { SecurityTrafficMiddleware } from './security/middleware/security-traffi
     PatientsModule,
     BenefitTypesModule,
     CaseFilesModule,
+    DocumentSignaturesModule,
     ChannelsModule,
     DemoRequestsModule,
     AuthModule,

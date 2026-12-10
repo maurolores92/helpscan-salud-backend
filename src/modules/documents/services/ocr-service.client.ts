@@ -4,6 +4,10 @@ import {
   DocumentProcessingMode,
   PlainTextExtraction,
 } from '../extraction/document-extraction.types';
+import {
+  getOcrBaseUrl,
+  resolveCandidateUrls,
+} from '../helpers/ocr-service-url.helper';
 
 /** Lotes escaneados grandes se procesan hoja por hoja a 300 DPI: pueden tardar varios minutos. */
 const DEFAULT_OCR_REQUEST_TIMEOUT_MS = 30 * 60_000;
@@ -20,9 +24,6 @@ interface OcrHealthBody {
   tesseract?: { available: boolean; reason?: string; version?: string };
 }
 
-const getOcrBaseUrl = (): string | null =>
-  process.env.OCR_SERVICE_URL?.trim().replace(/\/+$/, '') || null;
-
 const PROCESSING_MODES: DocumentProcessingMode[] = ['full', 'limited', 'batch'];
 
 const parseProcessingMode = (value: unknown): DocumentProcessingMode =>
@@ -32,10 +33,6 @@ const parseProcessingMode = (value: unknown): DocumentProcessingMode =>
 
 const parsePageTexts = (value: unknown): string[] =>
   Array.isArray(value) ? value.map((text) => String(text ?? '')) : [];
-
-/** Candidatos de URL: en desarrollo local el host `ocr:8000` de Docker se reemplaza por localhost. */
-const resolveCandidateUrls = (baseUrl: string): string[] =>
-  baseUrl.includes('ocr:8000') ? [baseUrl, 'http://localhost:8000'] : [baseUrl];
 
 /**
  * Cliente del microservicio OCR en Python (PyMuPDF + Tesseract).

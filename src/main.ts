@@ -16,6 +16,8 @@ async function bootstrap() {
   });
 
   app.set('trust proxy', true);
+  // 1 MB: alcanza para la imagen de una firma (data URL de hasta 512 KB) sin abrir la puerta a cuerpos grandes.
+  app.useBodyParser('json', { limit: '1mb' });
   app.setGlobalPrefix('api');
 
   // Filtro de seguridad para acceso a imágenes: bloquea bóveda, buzón y archivos cifrados

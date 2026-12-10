@@ -2,10 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { readFileSync } from 'fs';
 import { readDecryptedVaultFile } from '../../../common/utils/vault-crypto.util';
 import { parsePdfBuffer } from '../helpers/pdf-parse.helper';
-import {
-  extractPdfPages,
-  loadPdfForEditing,
-} from '../helpers/pdf-page-tools.helper';
+import { extractPdfPages } from '../helpers/pdf-page-tools.helper';
 import { DOCUMENT_EXTRACTION_PROMPT } from '../extraction/document-extraction.prompt';
 import {
   DocumentExtractionLimits,
@@ -28,6 +25,7 @@ import {
   DocumentBatchPatientDetectorService,
 } from './document-batch-patient-detector.service';
 import { GeminiDocumentClient, GeminiMode } from './gemini-document.client';
+import { PdfEditingLoaderService } from './pdf-editing-loader.service';
 import { OcrServiceClient } from './ocr-service.client';
 
 /** Por debajo de esta cantidad de caracteres se considera que el PDF es una imagen/escaneo. */
@@ -52,6 +50,7 @@ export class DocumentAiExtractorService {
     private readonly ocrClient: OcrServiceClient,
     private readonly geminiClient: GeminiDocumentClient,
     private readonly batchPatientDetector: DocumentBatchPatientDetectorService,
+    private readonly pdfLoader: PdfEditingLoaderService,
   ) {}
 
   extractFromFile(
@@ -87,6 +86,7 @@ export class DocumentAiExtractorService {
 
     const aiBuffer = await this.trimToFirstPages(
       fileBuffer,
+      originalFileName,
       plain.pageCount,
       limits.fullOcrPageLimit,
     );
@@ -157,6 +157,7 @@ export class DocumentAiExtractorService {
 
     const firstPagesPdf = await this.trimToFirstPages(
       fileBuffer,
+      originalFileName,
       plain.pageCount,
       BATCH_PATIENT_PAGES,
     );
@@ -192,12 +193,13 @@ export class DocumentAiExtractorService {
   /** La IA solo necesita las primeras hojas para clasificar: se le envía un PDF recortado. */
   private async trimToFirstPages(
     fileBuffer: Buffer,
+    fileName: string,
     pageCount: number,
     limit: number,
   ): Promise<Buffer> {
     if (pageCount <= limit) return fileBuffer;
     try {
-      const source = await loadPdfForEditing(fileBuffer);
+      const source = await this.pdfLoader.load(fileBuffer, fileName);
       const pages = Array.from(
         { length: Math.min(limit, source.getPageCount()) },
         (_, index) => index + 1,

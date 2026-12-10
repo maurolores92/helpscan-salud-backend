@@ -8,6 +8,8 @@ import { Document } from '../document.model';
 import * as fileReader from '../helpers/document-file-reader.helper';
 import { DocumentDerivedStorageService } from './document-derived-storage.service';
 import { DocumentSplitService } from './document-split.service';
+import { PdfEditingLoaderService } from './pdf-editing-loader.service';
+import { SignedSplitSealerService } from './signed-split-sealer.service';
 
 const tenantUser = { id: 7, companyId: 3 };
 
@@ -69,6 +71,17 @@ describe('DocumentSplitService', () => {
         },
         { provide: DocumentDerivedStorageService, useValue: derivedStorage },
         { provide: AuditService, useValue: auditService },
+        {
+          provide: PdfEditingLoaderService,
+          useValue: { load: (buffer: Buffer) => PDFDocument.load(buffer) },
+        },
+        {
+          provide: SignedSplitSealerService,
+          useValue: {
+            sealSegment: async (_parent: unknown, buffer: Buffer) => ({ buffer, sha256: null, certificateSubject: null }),
+            inheritSignature: jest.fn(),
+          },
+        },
       ],
     }).compile();
 

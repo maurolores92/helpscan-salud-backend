@@ -15,9 +15,13 @@ import { DocumentToolsController } from './document-tools.controller';
 import { DocumentBundleService } from './services/document-bundle.service';
 import { DocumentBatchPatientDetectorService } from './services/document-batch-patient-detector.service';
 import { DocumentPageDiscardService } from './services/document-page-discard.service';
+import { PdfEditingLoaderService } from './services/pdf-editing-loader.service';
+import { PdfUnlockClient } from './services/pdf-unlock.client';
 import { DocumentDerivedStorageService } from './services/document-derived-storage.service';
 import { DocumentSplitSuggestionService } from './services/document-split-suggestion.service';
 import { DocumentSplitService } from './services/document-split.service';
+import { SignedSplitSealerService } from './services/signed-split-sealer.service';
+import { PdfSealModule } from '../pdf-seal/pdf-seal.module';
 import { FtpDevice } from '../ftp-devices/ftp-device.model';
 import { DocumentsService } from './documents.service';
 import { DocumentsController } from './documents.controller';
@@ -49,6 +53,7 @@ import { PlansModule } from '../plans/plans.module';
     NotificationsModule,
     PlansModule,
     PatientsModule,
+    PdfSealModule,
   ],
   controllers: [DocumentsController, DocumentToolsController],
   providers: [
@@ -65,7 +70,10 @@ import { PlansModule } from '../plans/plans.module';
     DocumentsService,
     DocumentDerivedStorageService,
     DocumentPageDiscardService,
+    PdfUnlockClient,
+    PdfEditingLoaderService,
     DocumentSplitService,
+    SignedSplitSealerService,
     DocumentSplitSuggestionService,
     DocumentPatientAssignmentService,
     DocumentPatientMatcherService,
@@ -76,6 +84,7 @@ import { PlansModule } from '../plans/plans.module';
   exports: [
     DocumentsService,
     DocumentDerivedStorageService,
+    PdfEditingLoaderService,
     TenantInboxWatcherService,
     DocumentProcessingQueueService,
     DocumentUploadQueueService,

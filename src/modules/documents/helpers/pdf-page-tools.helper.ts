@@ -2,9 +2,13 @@ import { PassThrough } from 'stream';
 import { ZipArchive } from 'archiver';
 import { PDFDocument } from 'pdf-lib';
 
-/** Carga un PDF para manipular páginas (tolera PDFs con restricciones de edición del escáner). */
+/**
+ * Carga un PDF sin protección para manipular páginas. Un PDF protegido (cifrado) falla a propósito:
+ * pdf-lib no lo descifra y las hojas saldrían en blanco. Para PDFs que pueden venir protegidos usar
+ * `PdfEditingLoaderService`, que primero los desbloquea.
+ */
 export const loadPdfForEditing = (buffer: Buffer): Promise<PDFDocument> =>
-  PDFDocument.load(buffer, { ignoreEncryption: true });
+  PDFDocument.load(buffer);
 
 /** Arma un PDF nuevo con las páginas indicadas (base 1), en el orden recibido. */
 export const extractPdfPages = async (
@@ -21,7 +25,7 @@ export const extractPdfPages = async (
   return Buffer.from(await target.save());
 };
 
-/** Une varios PDFs en uno solo, respetando el orden del array. */
+/** Une varios PDFs sin protección en uno solo, respetando el orden del array. */
 export const mergePdfBuffers = async (buffers: Buffer[]): Promise<Buffer> => {
   const target = await PDFDocument.create();
   for (const buffer of buffers) {

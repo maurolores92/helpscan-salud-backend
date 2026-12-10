@@ -210,6 +210,7 @@ export class SeedService {
           'UPDATE_CASE_FILE',
           'VIEW_DOCUMENTS',
           'UPLOAD_DOCUMENT',
+          'SIGN_DOCUMENT',
           'QUERY_AI_DOCUMENTS',
           'VIEW_CHANNELS',
           'MANAGE_OWN_EMAIL',
@@ -234,6 +235,7 @@ export class SeedService {
                 'MANAGE_OWN_EMAIL',
                 'MANAGE_OWN_WHATSAPP',
                 'MANAGE_OWN_TELEGRAM',
+                'SIGN_DOCUMENT',
               ].includes(p.name),
           );
           for (const perm of newOwnChannelPerms) {

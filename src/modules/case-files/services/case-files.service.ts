@@ -45,6 +45,8 @@ const DOCUMENT_ATTRIBUTES = [
   'pageCount',
   'status',
   'createdAt',
+  'signedAt',
+  'signatureInfo',
 ];
 
 /** Forma plana del detalle (con includes) que devuelve `toJSON()`. */

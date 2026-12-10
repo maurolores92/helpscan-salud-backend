@@ -9,6 +9,7 @@ import {
   DocumentBundleMode,
 } from '../dto/bundle-documents-query.dto';
 import { readDocumentPdfBuffer } from '../helpers/document-file-reader.helper';
+import { PdfEditingLoaderService } from './pdf-editing-loader.service';
 import {
   mergePdfBuffers,
   toSafeFileName,
@@ -33,6 +34,7 @@ export class DocumentBundleService {
   constructor(
     @InjectModel(Document) private readonly documentModel: typeof Document,
     private readonly auditService: AuditService,
+    private readonly pdfLoader: PdfEditingLoaderService,
   ) {}
 
   async build(
@@ -48,7 +50,7 @@ export class DocumentBundleService {
     const file =
       query.mode === DocumentBundleMode.SINGLE_PDF
         ? {
-            buffer: await mergePdfBuffers(ordered.map(readDocumentPdfBuffer)),
+            buffer: await mergePdfBuffers(await this.prepareForMerge(ordered)),
             fileName: `${baseName}.pdf`,
             contentType: 'application/pdf',
           }
@@ -76,6 +78,18 @@ export class DocumentBundleService {
   }
 
   /** Busca los documentos de la institución y los devuelve en el orden pedido. */
+  /** Los PDFs protegidos se desbloquean antes de unirlos (si no, sus hojas saldrían en blanco). */
+  private prepareForMerge(documents: Document[]): Promise<Buffer[]> {
+    return Promise.all(
+      documents.map((document) =>
+        this.pdfLoader.prepare(
+          readDocumentPdfBuffer(document),
+          document.originalName,
+        ),
+      ),
+    );
+  }
+
   private async loadOrderedDocuments(
     ids: number[],
     companyId: number,

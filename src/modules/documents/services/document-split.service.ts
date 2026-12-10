@@ -15,10 +15,11 @@ import {
   extractPdfPages,
   findOutOfRangePage,
   formatPageRanges,
-  loadPdfForEditing,
   toSafeFileName,
 } from '../helpers/pdf-page-tools.helper';
 import { DocumentDerivedStorageService } from './document-derived-storage.service';
+import { PdfEditingLoaderService } from './pdf-editing-loader.service';
+import { SignedSplitSealerService } from './signed-split-sealer.service';
 
 export interface SplitResultItem {
   segmentIndex: number;
@@ -45,6 +46,8 @@ export class DocumentSplitService {
     private readonly documentTypeModel: typeof ClinicalDocumentType,
     private readonly derivedStorage: DocumentDerivedStorageService,
     private readonly auditService: AuditService,
+    private readonly pdfLoader: PdfEditingLoaderService,
+    private readonly signedSplitSealer: SignedSplitSealerService,
   ) {}
 
   async split(
@@ -59,7 +62,10 @@ export class DocumentSplitService {
     if (!parent)
       throw new NotFoundException('Documento no encontrado o no autorizado');
 
-    const source = await loadPdfForEditing(readDocumentPdfBuffer(parent));
+    const source = await this.pdfLoader.load(
+      readDocumentPdfBuffer(parent),
+      parent.originalName,
+    );
     const segments = dto.segments.map((segment) => ({
       ...segment,
       pages: uniquePages(segment.pages),
@@ -74,9 +80,13 @@ export class DocumentSplitService {
         : null;
       const title = segment.title?.trim() || typeName || `Parte ${index + 1}`;
       const pagesLabel = formatPageRanges(segment.pages);
+      const segmentPdf = await this.signedSplitSealer.sealSegment(
+        parent,
+        await extractPdfPages(source, segment.pages),
+      );
       const { document, reused } = await this.derivedStorage.store({
         parent,
-        buffer: await extractPdfPages(source, segment.pages),
+        buffer: segmentPdf.buffer,
         originalName: `${toSafeFileName(`${baseName(parent.originalName)} - ${title} (p. ${pagesLabel})`)}.pdf`,
         title,
         pages: segment.pages,
@@ -84,6 +94,9 @@ export class DocumentSplitService {
         documentTypeLabel: typeName,
         actorUserId: user?.id ?? null,
       });
+      if (!reused) {
+        await this.signedSplitSealer.inheritSignature(parent, document, segmentPdf);
+      }
       results.push({
         segmentIndex: index,
         reused,
