@@ -3,10 +3,13 @@ import type { Document } from '../document.model';
 
 type SignableDocument = Pick<Document, 'originalName' | 'signedAt'>;
 
-/** Un documento firmado electrónicamente queda bloqueado: no se elimina ni se modifica. */
+/**
+ * Impide operaciones que alterarían un documento firmado electrónicamente.
+ * Eliminarlo sí está permitido: el usuario lo confirma con un aviso en el frontend.
+ */
 export const assertNotSigned = (
   documents: SignableDocument[],
-  action = 'eliminar',
+  action: string,
 ): void => {
   const signed = documents.filter((document) => document.signedAt);
   if (!signed.length) return;
