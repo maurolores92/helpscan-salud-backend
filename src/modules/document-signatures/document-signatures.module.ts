@@ -9,6 +9,7 @@ import { Users } from '../users/users.model';
 import { UsersModule } from '../users/users.module';
 import { DocumentSignaturesController } from './document-signatures.controller';
 import { DocumentSigningService } from './services/document-signing.service';
+import { SignedDocumentWriterService } from './services/signed-document-writer.service';
 
 /** Firma electrónica de documentos: estampa la firma del usuario y sella el PDF. */
 @Module({
@@ -20,6 +21,6 @@ import { DocumentSigningService } from './services/document-signing.service';
     UsersModule,
   ],
   controllers: [DocumentSignaturesController],
-  providers: [DocumentSigningService],
+  providers: [DocumentSigningService, SignedDocumentWriterService],
 })
 export class DocumentSignaturesModule {}

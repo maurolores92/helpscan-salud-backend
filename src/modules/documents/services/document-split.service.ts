@@ -19,7 +19,7 @@ import {
 } from '../helpers/pdf-page-tools.helper';
 import { DocumentDerivedStorageService } from './document-derived-storage.service';
 import { PdfEditingLoaderService } from './pdf-editing-loader.service';
-import { SignedSplitSealerService } from './signed-split-sealer.service';
+import { SignedPagesCarryOverService } from './signed-pages-carry-over.service';
 
 export interface SplitResultItem {
   segmentIndex: number;
@@ -47,7 +47,7 @@ export class DocumentSplitService {
     private readonly derivedStorage: DocumentDerivedStorageService,
     private readonly auditService: AuditService,
     private readonly pdfLoader: PdfEditingLoaderService,
-    private readonly signedSplitSealer: SignedSplitSealerService,
+    private readonly signedPages: SignedPagesCarryOverService,
   ) {}
 
   async split(
@@ -80,9 +80,9 @@ export class DocumentSplitService {
         : null;
       const title = segment.title?.trim() || typeName || `Parte ${index + 1}`;
       const pagesLabel = formatPageRanges(segment.pages);
-      const segmentPdf = await this.signedSplitSealer.sealSegment(
-        parent,
+      const segmentPdf = await this.signedPages.sealIfSigned(
         await extractPdfPages(source, segment.pages),
+        [{ document: parent, pages: segment.pages }],
       );
       const { document, reused } = await this.derivedStorage.store({
         parent,
@@ -95,7 +95,7 @@ export class DocumentSplitService {
         actorUserId: user?.id ?? null,
       });
       if (!reused) {
-        await this.signedSplitSealer.inheritSignature(parent, document, segmentPdf);
+        await this.signedPages.apply(document, segmentPdf);
       }
       results.push({
         segmentIndex: index,

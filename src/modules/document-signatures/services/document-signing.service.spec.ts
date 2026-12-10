@@ -19,7 +19,10 @@ const SIGNATURE_PNG = Buffer.from(
   'base64',
 );
 const actor = { id: 7, companyId: 3 };
-const placement = { page: 2, x: 0.55, y: 0.8, width: 0.35, height: 0.12 };
+const box = { x: 0.55, y: 0.8, width: 0.35, height: 0.12 };
+const onPages = (...pages: number[]) => ({
+  placements: pages.map((page) => ({ page, ...box })),
+});
 
 const buildPdfBuffer = async (pages: number): Promise<Buffer> => {
   const pdf = await PDFDocument.create();
@@ -29,57 +32,62 @@ const buildPdfBuffer = async (pages: number): Promise<Buffer> => {
 
 const createService = async (
   overrides: {
-    original?: object;
+    current?: object;
     children?: number;
     signature?: Buffer | null;
   } = {},
 ) => {
   (readDocumentPdfBuffer as jest.Mock).mockReturnValue(await buildPdfBuffer(2));
-  const original = {
+  const current = {
     id: 10,
     companyId: 3,
     originalName: 'lote.pdf',
     title: 'Lote',
+    pageCount: 2,
     signedAt: null,
-    discardedPages: null,
-    ...overrides.original,
+    signatureInfo: null,
+    ...overrides.current,
   };
-  const signedDocument: any = {
+  const signedCopy = {
     id: 11,
     title: 'Lote',
     originalName: 'lote (firmado).pdf',
     pageCount: 2,
   };
-  signedDocument.update = jest.fn().mockResolvedValue(signedDocument);
 
   let storedBuffer: Buffer | null = null;
   const deps = {
     documentModel: {
-      findOne: jest.fn().mockResolvedValue(original),
+      findOne: jest.fn().mockResolvedValue(current),
       count: jest.fn().mockResolvedValue(overrides.children ?? 0),
     },
-    attachmentModel: { update: jest.fn().mockResolvedValue([2]) },
     userModel: {
       findByPk: jest.fn().mockResolvedValue({ name: 'Ana', lastName: 'Pérez' }),
     },
-    sequelize: {
-      transaction: (work: (t: object) => Promise<unknown>) => work({}),
-    },
     pdfLoader: { load: (buffer: Buffer) => PDFDocument.load(buffer) },
     pdfSeal: {
-      seal: jest.fn(async (pdf: PDFDocument) => {
-        storedBuffer = Buffer.from(await pdf.save());
-        return {
-          buffer: storedBuffer,
-          sha256: 'abc',
-          certificateSubject: 'HelpScan',
-        };
-      }),
+      seal: jest.fn(async (pdf: PDFDocument) => ({
+        buffer: Buffer.from(await pdf.save()),
+        sha256: 'abc',
+        certificateSubject: 'HelpScan',
+      })),
     },
-    derivedStorage: {
-      store: jest
-        .fn()
-        .mockResolvedValue({ document: signedDocument, reused: false }),
+    writer: {
+      createSignedCopy: jest.fn(
+        (_original: unknown, version: { buffer: Buffer }) => {
+          storedBuffer = version.buffer;
+          return Promise.resolve({
+            document: signedCopy,
+            replacedAttachments: 2,
+          });
+        },
+      ),
+      replaceSignedFile: jest.fn(
+        (document: unknown, version: { buffer: Buffer }) => {
+          storedBuffer = version.buffer;
+          return Promise.resolve(document);
+        },
+      ),
     },
     userSignatures: {
       readSignaturePng: jest
@@ -94,106 +102,135 @@ const createService = async (
   };
   const service = new DocumentSigningService(
     deps.documentModel as any,
-    deps.attachmentModel as any,
     deps.userModel as any,
-    deps.sequelize as any,
     deps.pdfLoader as any,
     deps.pdfSeal as any,
-    deps.derivedStorage as any,
+    deps.writer as any,
     deps.userSignatures as any,
     deps.auditService as any,
   );
-  return { service, deps, signedDocument, getStoredBuffer: () => storedBuffer };
+  return { service, deps, getStoredBuffer: () => storedBuffer };
+};
+
+const pageContents = async (buffer: Buffer): Promise<string[]> => {
+  const pdf = await PDFDocument.load(buffer);
+  return pdf.getPages().map((page) => page.node.Contents()?.toString() ?? '');
 };
 
 describe('DocumentSigningService', () => {
-  it('debe guardar el PDF firmado como documento nuevo con todas las hojas', async () => {
+  it('debe crear la copia firmada en la primera firma, con la firma de la hoja elegida', async () => {
+    // Arrange
     const { service, deps } = await createService();
 
-    const result = await service.sign(10, placement, actor);
+    // Act
+    const result = await service.sign(10, onPages(2), actor);
 
-    expect(deps.derivedStorage.store).toHaveBeenCalledWith(
-      expect.objectContaining({
-        pages: [1, 2],
-        originalName: 'lote (firmado).pdf',
-        actorUserId: 7,
-      }),
+    // Assert
+    expect(deps.writer.createSignedCopy).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 10 }),
+      expect.objectContaining({ signedByUserId: 7 }),
+      2,
     );
     expect(result).toMatchObject({
       originalDocumentId: 10,
       replacedAttachments: 2,
+      signedPages: [2],
     });
-    expect(result.document.signatureInfo).toMatchObject({
-      signerName: 'Ana Pérez',
-      page: 2,
-      sha256: 'abc',
-    });
-  });
-
-  it('debe reemplazar el original por el firmado en los expedientes y marcarlo como firmado', async () => {
-    const { service, deps, signedDocument } = await createService();
-
-    await service.sign(10, placement, actor);
-
-    expect(deps.attachmentModel.update).toHaveBeenCalledWith(
-      { documentId: 11 },
-      expect.objectContaining({ where: { documentId: 10 } }),
-    );
-    expect(signedDocument.update).toHaveBeenCalledWith(
+    expect(result.document.id).toBe(11);
+    expect(result.document.signatureInfo?.pages).toEqual([
       expect.objectContaining({
-        signedByUserId: 7,
-        signedAt: expect.any(Date),
+        page: 2,
+        signerName: 'Ana Pérez',
+        signerUserId: 7,
       }),
-      expect.anything(),
-    );
+    ]);
   });
 
-  it('debe estampar la firma en la hoja elegida', async () => {
+  it('debe estampar la firma solo en las hojas elegidas', async () => {
+    // Arrange
     const { service, getStoredBuffer } = await createService();
 
-    await service.sign(10, placement, actor);
+    // Act
+    await service.sign(10, onPages(2), actor);
 
-    const stamped = await PDFDocument.load(getStoredBuffer() as Buffer);
-    const pageContent = (page: number) =>
-      stamped.getPage(page).node.Contents()?.toString() ?? '';
-    expect(pageContent(1)).not.toBe('');
-    expect(pageContent(0)).toBe('');
+    // Assert
+    const [first, second] = await pageContents(getStoredBuffer() as Buffer);
+    expect(first).toBe('');
+    expect(second).not.toBe('');
   });
 
-  it('debe rechazar un documento ya firmado', async () => {
-    const { service } = await createService({
-      original: { signedAt: new Date() },
+  it('debe firmar varias hojas en una sola operación', async () => {
+    // Arrange
+    const { service, getStoredBuffer } = await createService();
+
+    // Act
+    const result = await service.sign(10, onPages(1, 2), actor);
+
+    // Assert
+    expect(result.signedPages).toEqual([1, 2]);
+    expect(
+      (await pageContents(getStoredBuffer() as Buffer)).every(Boolean),
+    ).toBe(true);
+  });
+
+  it('debe sumar la firma nueva a las anteriores en el mismo documento', async () => {
+    // Arrange: documento firmado antes de la firma por hoja (formato con `page`).
+    const { service, deps } = await createService({
+      current: {
+        signedAt: new Date('2026-12-09T10:00:00Z'),
+        signatureInfo: {
+          signerName: 'Luis Gómez',
+          signedAt: '2026-12-09T10:00:00.000Z',
+          page: 1,
+          sha256: 'old',
+          certificateSubject: 'HelpScan',
+        },
+      },
     });
 
-    const act = service.sign(10, placement, actor);
+    // Act
+    const result = await service.sign(10, onPages(2), actor);
 
-    await expect(act).rejects.toThrow('ya está firmado');
+    // Assert
+    expect(deps.writer.createSignedCopy).not.toHaveBeenCalled();
+    expect(deps.writer.replaceSignedFile).toHaveBeenCalled();
+    expect(result.document.id).toBe(10);
+    expect(
+      result.document.signatureInfo?.pages?.map((item) => [
+        item.page,
+        item.signerName,
+      ]),
+    ).toEqual([
+      [1, 'Luis Gómez'],
+      [2, 'Ana Pérez'],
+    ]);
+    expect(result.document.signatureInfo?.signerName).toBe('Ana Pérez');
   });
 
   it('debe rechazar un lote que ya tiene hojas separadas', async () => {
     const { service } = await createService({ children: 1 });
 
-    const act = service.sign(10, placement, actor);
-
-    await expect(act).rejects.toThrow('firmá cada documento por separado');
+    await expect(service.sign(10, onPages(1), actor)).rejects.toThrow(
+      'firmá cada documento por separado',
+    );
   });
 
   it('debe pedir cargar la firma si el usuario no tiene una', async () => {
     const { service } = await createService({ signature: null });
 
-    const act = service.sign(10, placement, actor);
-
-    await expect(act).rejects.toThrow(BadRequestException);
+    await expect(service.sign(10, onPages(1), actor)).rejects.toThrow(
+      BadRequestException,
+    );
   });
 
   it('debe rechazar una hoja inexistente o una firma fuera de la hoja', async () => {
     const { service } = await createService();
 
+    await expect(service.sign(10, onPages(1, 3), actor)).rejects.toThrow(
+      'no existe la hoja 3',
+    );
     await expect(
-      service.sign(10, { ...placement, page: 3 }, actor),
-    ).rejects.toThrow('no existe la hoja 3');
-    await expect(
-      service.sign(10, { ...placement, x: 0.9 }, actor),
+      service.sign(10, { placements: [{ page: 1, ...box, x: 0.9 }] }, actor),
     ).rejects.toThrow('dentro de la hoja');
   });
 });
@@ -213,18 +250,54 @@ describe('DocumentSigningService con el sello real', () => {
   });
 
   it('debe producir un PDF firmado cuya firma valida', async () => {
-    const { service, deps } = await createService();
+    // Arrange
+    const { service, getStoredBuffer } = await createService();
     (service as any).pdfSeal = new PdfSealService(
       new PlatformSealCertificateService(),
     );
 
-    await service.sign(10, placement, actor);
+    // Act
+    await service.sign(10, onPages(1, 2), actor);
 
-    const storedBuffer = deps.derivedStorage.store.mock.calls[0][0]
-      .buffer as Buffer;
-    expect(verifyLastPadesSignature(storedBuffer)).toMatchObject({
+    // Assert
+    expect(verifyLastPadesSignature(getStoredBuffer() as Buffer)).toMatchObject(
+      {
+        digestMatches: true,
+        signatureValid: true,
+        signatureCount: 1,
+      },
+    );
+  });
+
+  it('debe volver a sellar un PDF ya firmado al sumar otra firma', async () => {
+    // Arrange: primera firma en la hoja 1.
+    const { service, getStoredBuffer } = await createService();
+    (service as any).pdfSeal = new PdfSealService(
+      new PlatformSealCertificateService(),
+    );
+    const first = await service.sign(10, onPages(1), actor);
+    (readDocumentPdfBuffer as jest.Mock).mockReturnValue(getStoredBuffer());
+    (service as any).documentModel.findOne.mockResolvedValue({
+      id: 11,
+      companyId: 3,
+      originalName: 'lote (firmado).pdf',
+      signedAt: first.document.signedAt,
+      signatureInfo: first.document.signatureInfo,
+    });
+
+    // Act: segunda firma en la hoja 2 sobre el PDF ya sellado.
+    const second = await service.sign(11, onPages(2), actor);
+
+    // Assert
+    const finalBuffer = getStoredBuffer() as Buffer;
+    expect(verifyLastPadesSignature(finalBuffer)).toMatchObject({
       digestMatches: true,
       signatureValid: true,
+      signatureCount: 1,
     });
+    expect((await pageContents(finalBuffer)).every(Boolean)).toBe(true);
+    expect(
+      second.document.signatureInfo?.pages?.map((item) => item.page),
+    ).toEqual([1, 2]);
   });
 });

@@ -20,7 +20,7 @@ import { PdfUnlockClient } from './services/pdf-unlock.client';
 import { DocumentDerivedStorageService } from './services/document-derived-storage.service';
 import { DocumentSplitSuggestionService } from './services/document-split-suggestion.service';
 import { DocumentSplitService } from './services/document-split.service';
-import { SignedSplitSealerService } from './services/signed-split-sealer.service';
+import { SignedPagesCarryOverService } from './services/signed-pages-carry-over.service';
 import { PdfSealModule } from '../pdf-seal/pdf-seal.module';
 import { FtpDevice } from '../ftp-devices/ftp-device.model';
 import { DocumentsService } from './documents.service';
@@ -73,7 +73,7 @@ import { PlansModule } from '../plans/plans.module';
     PdfUnlockClient,
     PdfEditingLoaderService,
     DocumentSplitService,
-    SignedSplitSealerService,
+    SignedPagesCarryOverService,
     DocumentSplitSuggestionService,
     DocumentPatientAssignmentService,
     DocumentPatientMatcherService,
@@ -83,6 +83,7 @@ import { PlansModule } from '../plans/plans.module';
   ],
   exports: [
     DocumentsService,
+    SignedPagesCarryOverService,
     DocumentDerivedStorageService,
     PdfEditingLoaderService,
     TenantInboxWatcherService,

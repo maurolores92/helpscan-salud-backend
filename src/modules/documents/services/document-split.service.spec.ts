@@ -9,7 +9,7 @@ import * as fileReader from '../helpers/document-file-reader.helper';
 import { DocumentDerivedStorageService } from './document-derived-storage.service';
 import { DocumentSplitService } from './document-split.service';
 import { PdfEditingLoaderService } from './pdf-editing-loader.service';
-import { SignedSplitSealerService } from './signed-split-sealer.service';
+import { SignedPagesCarryOverService } from './signed-pages-carry-over.service';
 
 const tenantUser = { id: 7, companyId: 3 };
 
@@ -76,10 +76,10 @@ describe('DocumentSplitService', () => {
           useValue: { load: (buffer: Buffer) => PDFDocument.load(buffer) },
         },
         {
-          provide: SignedSplitSealerService,
+          provide: SignedPagesCarryOverService,
           useValue: {
-            sealSegment: async (_parent: unknown, buffer: Buffer) => ({ buffer, sha256: null, certificateSubject: null }),
-            inheritSignature: jest.fn(),
+            sealIfSigned: async (buffer: Buffer) => ({ buffer, signatures: [], seal: null }),
+            apply: jest.fn(),
           },
         },
       ],

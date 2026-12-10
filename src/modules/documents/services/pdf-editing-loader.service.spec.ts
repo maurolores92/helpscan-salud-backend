@@ -1,5 +1,10 @@
+import { UnprocessableEntityException } from '@nestjs/common';
 import { PDFDocument } from 'pdf-lib';
-import { buildEncryptedLookingPdf } from '../helpers/testing/encrypted-pdf.fixture';
+import {
+  buildEncryptedLookingPdf,
+  buildProtectedPdf,
+} from '../helpers/testing/encrypted-pdf.fixture';
+import { extractPdfPages } from '../helpers/pdf-page-tools.helper';
 import { PdfEditingLoaderService } from './pdf-editing-loader.service';
 import { PdfUnlockClient } from './pdf-unlock.client';
 
@@ -30,12 +35,50 @@ describe('PdfEditingLoaderService', () => {
     expect(unlockClient.unlock).not.toHaveBeenCalled();
   });
 
-  it('debe desbloquear un PDF protegido antes de abrirlo', async () => {
+  it('debe desbloquear en el backend un PDF protegido, sin usar el servicio de PDFs', async () => {
+    // Arrange
+    const protectedPdf = await buildProtectedPdf(3);
+
+    // Act
+    const pdf = await service.load(protectedPdf, 'protegido.pdf');
+
+    // Assert
+    expect(pdf.getPageCount()).toBe(3);
+    expect(pdf.isEncrypted).toBe(false);
+    expect(unlockClient.unlock).not.toHaveBeenCalled();
+  });
+
+  it('debe poder separar hojas de un PDF protegido sin que salgan en blanco', async () => {
+    // Arrange
+    const pdf = await service.load(await buildProtectedPdf(3), 'protegido.pdf');
+
+    // Act
+    const part = await PDFDocument.load(await extractPdfPages(pdf, [2]));
+
+    // Assert: el contenido copiado es el texto descifrado, no bytes cifrados.
+    const content = part.getPage(0).node.Contents()?.toString() ?? '';
+    expect(part.getPageCount()).toBe(1);
+    expect(content).not.toBe('');
+  });
+
+  it('debe avisar que el PDF pide contraseña para abrirse', async () => {
+    const withPassword = await buildProtectedPdf(1, { userPassword: 'abrir' });
+
+    const action = service.load(withPassword, 'con-clave.pdf');
+
+    await expect(action).rejects.toThrow(UnprocessableEntityException);
+    expect(unlockClient.unlock).not.toHaveBeenCalled();
+  });
+
+  it('debe usar el servicio de PDFs como respaldo si el backend no puede desbloquearlo', async () => {
+    // Arrange: cifrado declarado pero inválido, que el descifrado local no entiende.
     const encrypted = await buildEncryptedLookingPdf();
     unlockClient.unlock.mockResolvedValue(await buildPdf(2));
 
+    // Act
     const pdf = await service.load(encrypted, 'firmado.pdf');
 
+    // Assert
     expect(unlockClient.unlock).toHaveBeenCalledWith(encrypted, 'firmado.pdf');
     expect(pdf.getPageCount()).toBe(2);
   });

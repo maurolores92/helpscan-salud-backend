@@ -82,11 +82,25 @@ export interface DocumentSourcePart {
 }
 
 /** Datos de la firma electrónica de un documento (o heredada del lote firmado del que se separó). */
+/** Firma estampada en una hoja del PDF. */
+export interface PageSignature {
+  /** Hoja (1-based) de este documento donde está la firma. */
+  page: number;
+  signerName: string;
+  signerUserId: number | null;
+  signedAt: string;
+  /** Documento firmado del que se copió la hoja (al separar hojas o generar documentos). */
+  inheritedFromDocumentId?: number;
+}
+
+/** Firmas electrónicas del documento. `signerName`/`signedAt` resumen la última firma. */
 export interface DocumentSignatureInfo {
   signerName: string;
   signedAt: string;
-  /** Hoja donde se estampó la firma (en el documento firmado originalmente). */
-  page: number;
+  /** Firmas por hoja. Ausente en las firmas anteriores a la firma por hoja (usar `page`). */
+  pages?: PageSignature[];
+  /** @deprecated Hoja de la firma única, previo a la firma por hoja. */
+  page?: number;
   /** SHA-256 del PDF sellado. */
   sha256: string;
   certificateSubject: string;

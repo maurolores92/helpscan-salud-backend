@@ -22,6 +22,7 @@ import {
 } from '../../documents/helpers/pdf-page-tools.helper';
 import { DocumentDerivedStorageService } from '../../documents/services/document-derived-storage.service';
 import { PdfEditingLoaderService } from '../../documents/services/pdf-editing-loader.service';
+import { SignedPagesCarryOverService } from '../../documents/services/signed-pages-carry-over.service';
 import { groupSelectionsIntoDocuments } from '../helpers/page-selection.validator';
 import { CaseFileDocument } from '../models/case-file-document.model';
 import { CaseFile } from '../models/case-file.model';
@@ -54,6 +55,7 @@ export class CaseFileDocumentGenerationService {
     private readonly derivedStorage: DocumentDerivedStorageService,
     private readonly auditService: AuditService,
     private readonly pdfLoader: PdfEditingLoaderService,
+    private readonly signedPages: SignedPagesCarryOverService,
   ) {}
 
   async generate(
@@ -137,16 +139,22 @@ export class CaseFileDocumentGenerationService {
     const buffers = await Promise.all(
       parts.map((part) => extractPdfPages(part.source.pdf, part.pages)),
     );
-    const buffer =
-      buffers.length === 1 ? buffers[0] : await mergePdfBuffers(buffers);
+    // Las hojas firmadas de los lotes conservan su firma en el documento generado.
+    const carried = await this.signedPages.sealIfSigned(
+      buffers.length === 1 ? buffers[0] : await mergePdfBuffers(buffers),
+      parts.map((part) => ({
+        document: part.source.document,
+        pages: part.pages,
+      })),
+    );
     const singleSource =
       new Set(unit.map((item) => item.documentId)).size === 1;
     const allPages = parts.flatMap((part) => part.pages);
     const parent = parts[0].source.document;
 
-    const { document } = await this.derivedStorage.store({
+    const { document, reused } = await this.derivedStorage.store({
       parent,
-      buffer,
+      buffer: carried.buffer,
       originalName: `${toSafeFileName(
         singleSource
           ? `${title} (p. ${formatPageRanges(allPages)})`
@@ -172,6 +180,8 @@ export class CaseFileDocumentGenerationService {
             ),
           }),
     });
+
+    if (!reused) await this.signedPages.apply(document, carried);
 
     await this.replaceSelections(
       caseFile,

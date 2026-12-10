@@ -10,7 +10,6 @@ import { AuditAction } from '../../audit/audit.model';
 import { AuditService } from '../../audit/audit.service';
 import { BenefitTypeRequirement } from '../../benefit-types/models/benefit-type-requirement.model';
 import { Document } from '../../documents/document.model';
-import { assertNotSigned } from '../../documents/helpers/signed-document.guard';
 import { AttachCaseFileDocumentDto } from '../dto/attach-case-file-document.dto';
 import { ChecklistProgress } from '../helpers/case-file-checklist.calculator';
 import { CaseFileDocument } from '../models/case-file-document.model';
@@ -105,21 +104,11 @@ export class CaseFileDocumentsService {
     );
     const attachment = await this.attachmentModel.findOne({
       where: { id: attachmentId, caseFileId },
-      include: [
-        {
-          model: Document,
-          as: 'document',
-          attributes: ['id', 'originalName', 'signedAt'],
-        },
-      ],
     });
     if (!attachment)
       throw new NotFoundException(
         'El documento no está adjunto a este expediente',
       );
-    if (attachment.document) {
-      assertNotSigned([attachment.document], 'quitar del expediente');
-    }
 
     const { requirementId, documentId } = attachment;
     await attachment.destroy();

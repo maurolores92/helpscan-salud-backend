@@ -4,18 +4,16 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
-import { Sequelize } from 'sequelize-typescript';
 import { requireTenantCompanyId } from '../../../common/utils/tenant-scope.util';
 import { AuditAction } from '../../audit/audit.model';
 import { AuditService } from '../../audit/audit.service';
-import { CaseFileDocument } from '../../case-files/models/case-file-document.model';
-import {
-  Document,
-  DocumentSignatureInfo,
-} from '../../documents/document.model';
+import { Document, PageSignature } from '../../documents/document.model';
 import { readDocumentPdfBuffer } from '../../documents/helpers/document-file-reader.helper';
-import { toSafeFileName } from '../../documents/helpers/pdf-page-tools.helper';
-import { DocumentDerivedStorageService } from '../../documents/services/document-derived-storage.service';
+import {
+  buildSignatureInfo,
+  getPageSignatures,
+} from '../../documents/helpers/page-signatures.helper';
+import { formatPageRanges } from '../../documents/helpers/pdf-page-tools.helper';
 import { PdfEditingLoaderService } from '../../documents/services/pdf-editing-loader.service';
 import { PdfSealService } from '../../pdf-seal/services/pdf-seal.service';
 import { Users } from '../../users/users.model';
@@ -24,11 +22,13 @@ import {
   UserSignatureService,
 } from '../../users/services/user-signature.service';
 import { SignDocumentDto } from '../dto/sign-document.dto';
+import { SignaturePlacementDto } from '../dto/signature-placement.dto';
 import {
   buildSignatureCaption,
   buildSignerName,
 } from '../helpers/signature-caption.formatter';
 import { drawSignatureStamp } from '../helpers/signature-stamp.renderer';
+import { SignedDocumentWriterService } from './signed-document-writer.service';
 
 export interface SignDocumentResult {
   originalDocumentId: number;
@@ -36,31 +36,27 @@ export interface SignDocumentResult {
     Document,
     'id' | 'title' | 'originalName' | 'pageCount' | 'signedAt' | 'signatureInfo'
   >;
+  /** Hojas firmadas en esta operación. */
+  signedPages: number[];
   replacedAttachments: number;
 }
 
 /** Tolerancia de redondeo del navegador al validar que el recuadro no se salga de la hoja. */
 const EDGE_TOLERANCE = 0.001;
 
-const pageRange = (count: number) =>
-  Array.from({ length: count }, (_, index) => index + 1);
-
 /**
- * Firma un documento con la firma del usuario logueado: estampa la imagen y la leyenda en la hoja
- * elegida, sella el PDF (PAdES) y guarda el resultado como documento nuevo que reemplaza al
- * original en los expedientes. El original se conserva intacto.
+ * Firma hojas de un documento con la firma del usuario logueado: estampa la imagen y la leyenda
+ * en cada hoja elegida y sella el PDF (PAdES). Un documento puede acumular firmas en varias hojas
+ * y de varias personas; cada firma nueva vuelve a sellar el PDF completo.
  */
 @Injectable()
 export class DocumentSigningService {
   constructor(
     @InjectModel(Document) private readonly documentModel: typeof Document,
-    @InjectModel(CaseFileDocument)
-    private readonly attachmentModel: typeof CaseFileDocument,
     @InjectModel(Users) private readonly userModel: typeof Users,
-    private readonly sequelize: Sequelize,
     private readonly pdfLoader: PdfEditingLoaderService,
     private readonly pdfSeal: PdfSealService,
-    private readonly derivedStorage: DocumentDerivedStorageService,
+    private readonly writer: SignedDocumentWriterService,
     private readonly userSignatures: UserSignatureService,
     private readonly auditService: AuditService,
   ) {}
@@ -71,10 +67,9 @@ export class DocumentSigningService {
     actor: SignatureActor,
   ): Promise<SignDocumentResult> {
     const companyId = requireTenantCompanyId(actor);
-    const original = await this.findSignable(documentId, companyId);
-    const signaturePng = await this.userSignatures.readSignaturePng(
-      Number(actor.id),
-    );
+    const userId = Number(actor.id);
+    const current = await this.findSignable(documentId, companyId);
+    const signaturePng = await this.userSignatures.readSignaturePng(userId);
     if (!signaturePng) {
       throw new BadRequestException(
         'Primero cargá tu firma en "Mi perfil" para poder firmar documentos.',
@@ -82,59 +77,71 @@ export class DocumentSigningService {
     }
 
     const pdf = await this.pdfLoader.load(
-      readDocumentPdfBuffer(original),
-      original.originalName,
+      readDocumentPdfBuffer(current),
+      current.originalName,
     );
-    this.assertPlacement(dto, pdf.getPageCount());
+    this.assertPlacements(dto.placements, pdf.getPageCount());
 
-    const signerName = await this.resolveSignerName(Number(actor.id));
+    const signerName = await this.resolveSignerName(userId);
     const signedAt = new Date();
-    await drawSignatureStamp(pdf, pdf.getPage(dto.page - 1), dto, {
-      signaturePng,
-      captionLines: buildSignatureCaption(signerName, signedAt),
-    });
+    const captionLines = buildSignatureCaption(signerName, signedAt);
+    for (const placement of dto.placements) {
+      await drawSignatureStamp(
+        pdf,
+        pdf.getPage(placement.page - 1),
+        placement,
+        {
+          signaturePng,
+          captionLines,
+        },
+      );
+    }
     const sealed = await this.pdfSeal.seal(pdf, {
       signerName,
       reason: `Firmado electrónicamente por ${signerName}`,
       signedAt,
     });
 
-    const { document: signed } = await this.derivedStorage.store({
-      parent: original,
-      buffer: sealed.buffer,
-      originalName: `${toSafeFileName(original.originalName.replace(/\.pdf$/i, ''))} (firmado).pdf`,
-      title: original.title ?? original.originalName,
-      pages: pageRange(pdf.getPageCount()),
-      clinicalDocumentTypeId: original.clinicalDocumentTypeId,
-      documentTypeLabel: original.documentType,
-      actorUserId: Number(actor.id),
-    });
-
-    const signatureInfo: DocumentSignatureInfo = {
+    const added: PageSignature[] = dto.placements.map(({ page }) => ({
+      page,
       signerName,
+      signerUserId: userId,
       signedAt: signedAt.toISOString(),
-      page: dto.page,
-      sha256: sealed.sha256,
-      certificateSubject: sealed.certificateSubject,
+    }));
+    const version = {
+      buffer: sealed.buffer,
+      signedByUserId: userId,
+      signatureInfo: buildSignatureInfo(
+        [...getPageSignatures(current.signatureInfo), ...added],
+        sealed,
+      ),
     };
-    const replacedAttachments = await this.markSignedAndReplace(
-      original,
-      signed,
-      signatureInfo,
-      Number(actor.id),
-    );
+    const { document, replacedAttachments } = current.signedAt
+      ? {
+          document: await this.writer.replaceSignedFile(current, version),
+          replacedAttachments: 0,
+        }
+      : await this.writer.createSignedCopy(
+          current,
+          version,
+          pdf.getPageCount(),
+        );
 
+    const signedPages = [...new Set(added.map((item) => item.page))].sort(
+      (a, b) => a - b,
+    );
     await this.auditService.log({
       action: AuditAction.UPDATE,
       entity: 'Document',
-      entityId: signed.id,
+      entityId: document.id,
       companyId,
-      userId: Number(actor.id),
-      description: `${signerName} firmó electrónicamente '${original.originalName}' (hoja ${dto.page})`,
+      userId,
+      description: `${signerName} firmó electrónicamente '${current.originalName}' (${signedPages.length === 1 ? 'hoja' : 'hojas'} ${formatPageRanges(signedPages)})`,
       payload: {
         operation: 'sign_document',
-        originalDocumentId: original.id,
-        signedDocumentId: signed.id,
+        originalDocumentId: current.id,
+        signedDocumentId: document.id,
+        pages: signedPages,
         sha256: sealed.sha256,
         certificate: sealed.certificateSubject,
         replacedAttachments,
@@ -142,15 +149,16 @@ export class DocumentSigningService {
     });
 
     return {
-      originalDocumentId: original.id,
+      originalDocumentId: current.id,
       document: {
-        id: signed.id,
-        title: signed.title,
-        originalName: signed.originalName,
-        pageCount: signed.pageCount,
+        id: document.id,
+        title: document.title,
+        originalName: document.originalName,
+        pageCount: document.pageCount,
         signedAt,
-        signatureInfo,
+        signatureInfo: version.signatureInfo,
       },
+      signedPages,
       replacedAttachments,
     };
   }
@@ -164,11 +172,6 @@ export class DocumentSigningService {
     });
     if (!document)
       throw new NotFoundException('Documento no encontrado o no autorizado');
-    if (document.signedAt) {
-      throw new BadRequestException(
-        'Este documento ya está firmado electrónicamente.',
-      );
-    }
 
     const children = await this.documentModel.count({
       where: { parentDocumentId: document.id, companyId },
@@ -181,17 +184,24 @@ export class DocumentSigningService {
     return document;
   }
 
-  private assertPlacement(dto: SignDocumentDto, pageCount: number): void {
-    if (dto.page > pageCount) {
-      throw new BadRequestException(
-        `El PDF tiene ${pageCount} hojas: no existe la hoja ${dto.page}.`,
-      );
-    }
-    if (
-      dto.x + dto.width > 1 + EDGE_TOLERANCE ||
-      dto.y + dto.height > 1 + EDGE_TOLERANCE
-    ) {
-      throw new BadRequestException('La firma debe quedar dentro de la hoja.');
+  private assertPlacements(
+    placements: SignaturePlacementDto[],
+    pageCount: number,
+  ): void {
+    for (const placement of placements) {
+      if (placement.page > pageCount) {
+        throw new BadRequestException(
+          `El PDF tiene ${pageCount} hojas: no existe la hoja ${placement.page}.`,
+        );
+      }
+      if (
+        placement.x + placement.width > 1 + EDGE_TOLERANCE ||
+        placement.y + placement.height > 1 + EDGE_TOLERANCE
+      ) {
+        throw new BadRequestException(
+          `La firma de la hoja ${placement.page} debe quedar dentro de la hoja.`,
+        );
+      }
     }
   }
 
@@ -200,33 +210,5 @@ export class DocumentSigningService {
       attributes: ['name', 'lastName'],
     });
     return buildSignerName(user ?? {});
-  }
-
-  /** Marca el documento firmado y lo pone en lugar del original en todos los expedientes. */
-  private async markSignedAndReplace(
-    original: Document,
-    signed: Document,
-    signatureInfo: DocumentSignatureInfo,
-    signerUserId: number,
-  ): Promise<number> {
-    return this.sequelize.transaction(async (transaction) => {
-      await signed.update(
-        {
-          signedAt: new Date(signatureInfo.signedAt),
-          signedByUserId: signerUserId,
-          signatureInfo,
-          discardedPages: original.discardedPages,
-          summary: original.summary,
-          extractedData: original.extractedData,
-          tags: original.tags,
-        },
-        { transaction },
-      );
-      const [replaced] = await this.attachmentModel.update(
-        { documentId: signed.id },
-        { where: { documentId: original.id }, transaction },
-      );
-      return replaced;
-    });
   }
 }

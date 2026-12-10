@@ -187,6 +187,8 @@ export class DocumentsController {
       'Content-Type': 'application/pdf',
       'Content-Disposition': `${disposition}; filename*=UTF-8''${safeFileName}`,
       'Content-Length': String(plainSize ?? document.fileSize),
+      // Documentos clínicos (y su archivo cambia al agregar firmas): nunca desde la caché.
+      'Cache-Control': 'no-store',
     });
 
     stream.pipe(res);
