@@ -108,7 +108,12 @@ export class Document extends Model {
 
   /** Paciente al que pertenece el documento; se asigna al adjuntarlo a un expediente. */
   @ForeignKey(() => Patient)
-  @Column({ type: DataType.INTEGER, allowNull: true, field: 'patient_id', onDelete: 'SET NULL' })
+  @Column({
+    type: DataType.INTEGER,
+    allowNull: true,
+    field: 'patient_id',
+    onDelete: 'SET NULL',
+  })
   declare patientId: number | null;
 
   @BelongsTo(() => Patient, { foreignKey: 'patientId', as: 'patient' })
@@ -116,10 +121,19 @@ export class Document extends Model {
 
   /** Paciente sugerido (detectado por la IA o creado a partir del documento). El usuario lo confirma. */
   @ForeignKey(() => Patient)
-  @Column({ type: DataType.INTEGER, allowNull: true, field: 'suggested_patient_id', onDelete: 'SET NULL' })
+  @Column({
+    type: DataType.INTEGER,
+    allowNull: true,
+    field: 'suggested_patient_id',
+    onDelete: 'SET NULL',
+  })
   declare suggestedPatientId: number | null;
 
-  @BelongsTo(() => Patient, { foreignKey: 'suggestedPatientId', as: 'suggestedPatient', constraints: false })
+  @BelongsTo(() => Patient, {
+    foreignKey: 'suggestedPatientId',
+    as: 'suggestedPatient',
+    constraints: false,
+  })
   declare suggestedPatient: Patient | null;
 
   /** Cómo se encontró el paciente sugerido (ver `PatientMatchInfo`). */
@@ -155,6 +169,17 @@ export class Document extends Model {
   @Column({ type: DataType.JSONB, allowNull: true, field: 'source_parts' })
   declare sourceParts: DocumentSourcePart[] | null;
 
+  /**
+   * Hojas descartadas del lote (base 1): en blanco, separadores o duplicadas. El PDF no se modifica;
+   * no se asocian a expedientes y cuentan como resueltas para la bandeja "Por clasificar".
+   */
+  @Column({
+    type: DataType.ARRAY(DataType.INTEGER),
+    allowNull: true,
+    field: 'discarded_pages',
+  })
+  declare discardedPages: number[] | null;
+
   /** Tipo de documento clínico asignado (manualmente o sugerido por IA). */
   @ForeignKey(() => ClinicalDocumentType)
   @Column({
@@ -171,7 +196,11 @@ export class Document extends Model {
   })
   declare clinicalDocumentType: ClinicalDocumentType | null;
 
-  @Column({ type: DataType.STRING(255), allowNull: false, field: 'original_name' })
+  @Column({
+    type: DataType.STRING(255),
+    allowNull: false,
+    field: 'original_name',
+  })
   declare originalName: string;
 
   @Column({ type: DataType.STRING(255), allowNull: false, field: 'file_name' })
@@ -210,7 +239,11 @@ export class Document extends Model {
   @Column({ type: DataType.INTEGER, allowNull: true, field: 'ftp_device_id' })
   declare ftpDeviceId: number | null;
 
-  @Column({ type: DataType.STRING(120), allowNull: true, field: 'ftp_device_name' })
+  @Column({
+    type: DataType.STRING(120),
+    allowNull: true,
+    field: 'ftp_device_name',
+  })
   declare ftpDeviceName: string | null;
 
   @Column({
@@ -221,7 +254,11 @@ export class Document extends Model {
   declare status: DocumentStatus;
 
   /** Tipo de documento inferido por la IA o corregido por el usuario (texto libre). */
-  @Column({ type: DataType.STRING(80), allowNull: true, field: 'document_type' })
+  @Column({
+    type: DataType.STRING(80),
+    allowNull: true,
+    field: 'document_type',
+  })
   declare documentType: string | null;
 
   /** Título descriptivo breve del documento. */
@@ -257,7 +294,11 @@ export class Document extends Model {
   @Column({ type: DataType.FLOAT, allowNull: true, field: 'ai_confidence' })
   declare aiConfidence: number | null;
 
-  @Column({ type: DataType.STRING(40), allowNull: true, field: 'extraction_engine' })
+  @Column({
+    type: DataType.STRING(40),
+    allowNull: true,
+    field: 'extraction_engine',
+  })
   declare extractionEngine: string | null;
 
   @Column({ type: DataType.DATE, allowNull: true, field: 'processed_at' })
@@ -266,7 +307,11 @@ export class Document extends Model {
   @Column({ type: DataType.TEXT, allowNull: true, field: 'error_message' })
   declare errorMessage: string | null;
 
-  @Column({ type: DataType.INTEGER, allowNull: true, field: 'validated_by_user_id' })
+  @Column({
+    type: DataType.INTEGER,
+    allowNull: true,
+    field: 'validated_by_user_id',
+  })
   declare validatedByUserId: number | null;
 
   /** Usuario que validó (o rechazó) el documento. */

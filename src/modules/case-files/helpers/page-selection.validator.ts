@@ -33,6 +33,19 @@ export const findPageOutOfRange = (
     .find((page) => page < 1 || page > pageCount);
 };
 
+/** Primera hoja seleccionada que fue descartada del lote. */
+export const findDiscardedPage = (
+  selections: PageSelectionInput[],
+  discardedPages: number[] | null,
+): number | undefined => {
+  if (!discardedPages?.length) return undefined;
+  const discarded = new Set(discardedPages);
+
+  return selections
+    .flatMap((selection) => selection.pages)
+    .find((page) => discarded.has(page));
+};
+
 /**
  * Agrupa las selecciones pendientes en los documentos a generar:
  * si el requisito admite varios documentos, cada selección es un documento;

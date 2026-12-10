@@ -5,6 +5,7 @@ import {
   Param,
   ParseIntPipe,
   Post,
+  Put,
   Query,
   Res,
   UseGuards,
@@ -22,6 +23,8 @@ import { AssignDocumentsPatientDto } from './dto/assign-documents-patient.dto';
 import { DocumentPatientAssignmentService } from './services/document-patient-assignment.service';
 import { DocumentPatientSuggestionService } from './services/document-patient-suggestion.service';
 import { DocumentIdsDto } from './dto/document-ids.dto';
+import { UpdateDiscardedPagesDto } from './dto/update-discarded-pages.dto';
+import { DocumentPageDiscardService } from './services/document-page-discard.service';
 import { DocumentBundleService } from './services/document-bundle.service';
 import { DocumentSplitService } from './services/document-split.service';
 import { DocumentSplitSuggestionService } from './services/document-split-suggestion.service';
@@ -40,6 +43,7 @@ export class DocumentToolsController {
     private readonly splitSuggestionService: DocumentSplitSuggestionService,
     private readonly patientAssignmentService: DocumentPatientAssignmentService,
     private readonly patientSuggestionService: DocumentPatientSuggestionService,
+    private readonly pageDiscardService: DocumentPageDiscardService,
   ) {}
 
   /** Confirma el paciente sugerido por la IA en los documentos indicados. */
@@ -78,6 +82,24 @@ export class DocumentToolsController {
     @GetUser() user: any,
   ) {
     return this.splitService.split(id, dto, user);
+  }
+
+  /** Hojas descartadas del lote y hojas ya usadas (en expedientes o en documentos generados). */
+  @Get(':id/page-status')
+  @RequirePermission('VIEW_DOCUMENTS')
+  getPageStatus(@Param('id', ParseIntPipe) id: number, @GetUser() user: any) {
+    return this.pageDiscardService.getPageStatus(id, user);
+  }
+
+  /** Descarta o restaura hojas del lote (descarte lógico: el PDF original no se modifica). */
+  @Put(':id/discarded-pages')
+  @RequirePermission('UPLOAD_DOCUMENT')
+  updateDiscardedPages(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateDiscardedPagesDto,
+    @GetUser() user: any,
+  ) {
+    return this.pageDiscardService.updateDiscardedPages(id, dto, user);
   }
 
   @Get('bundle')

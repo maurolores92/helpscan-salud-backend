@@ -1,4 +1,5 @@
 import {
+  findDiscardedPage,
   findPageOutOfRange,
   findSharedPage,
   groupSelectionsIntoDocuments,
@@ -47,5 +48,24 @@ describe('page-selection.validator', () => {
       [2],
       [4],
     ]);
+  });
+
+  it('debe detectar una hoja seleccionada que fue descartada del lote', () => {
+    const selections = [
+      { requirementId: 1, pages: [1, 2] },
+      { requirementId: 2, pages: [5] },
+    ];
+
+    const result = findDiscardedPage(selections, [3, 5]);
+
+    expect(result).toBe(5);
+  });
+
+  it('debe aceptar las selecciones si el lote no tiene hojas descartadas', () => {
+    const selections = [{ requirementId: 1, pages: [1, 2] }];
+
+    const result = findDiscardedPage(selections, null);
+
+    expect(result).toBeUndefined();
   });
 });

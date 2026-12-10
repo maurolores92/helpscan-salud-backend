@@ -14,6 +14,7 @@ import { TenantQuotasService } from '../../plans/services/tenant-quotas.service'
 import { Document } from '../document.model';
 import { parseJsonObjectFromModelOutput } from '../extraction/document-extraction-result.mapper';
 import { buildSplitSuggestionPrompt } from '../extraction/document-split-suggestion.prompt';
+import { excludeDiscardedPages } from '../helpers/discarded-pages.policy';
 import { readDocumentPdfBuffer } from '../helpers/document-file-reader.helper';
 import {
   parseSplitSuggestion,
@@ -62,7 +63,11 @@ export class DocumentSplitSuggestionService {
     if (!document)
       throw new NotFoundException('Documento no encontrado o no autorizado');
 
-    const pageTexts = await this.ensurePageTexts(document);
+    // Las hojas descartadas se envían vacías: la IA no las agrupa y conserva la numeración.
+    const discarded = new Set(document.discardedPages ?? []);
+    const pageTexts = (await this.ensurePageTexts(document)).map(
+      (text, index) => (discarded.has(index + 1) ? '' : text),
+    );
     if (!pageTexts.some((text) => text.trim())) {
       throw new BadRequestException(
         'No se pudo leer texto en las hojas de este PDF: armá los grupos a mano.',
@@ -77,10 +82,13 @@ export class DocumentSplitSuggestionService {
     const response = await this.geminiClient.generateFromPrompt(
       buildSplitSuggestionPrompt(pageTexts, types),
     );
-    const groups = parseSplitSuggestion(
-      parseJsonObjectFromModelOutput(response.outputText),
-      pageTexts.length,
-      new Set(types.map((type) => type.id)),
+    const groups = excludeDiscardedPages(
+      parseSplitSuggestion(
+        parseJsonObjectFromModelOutput(response.outputText),
+        pageTexts.length,
+        new Set(types.map((type) => type.id)),
+      ),
+      document.discardedPages,
     );
 
     await this.tenantQuotasService.recordDocumentAiProcessing(companyId, {

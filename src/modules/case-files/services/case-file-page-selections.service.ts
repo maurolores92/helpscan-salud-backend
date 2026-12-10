@@ -15,6 +15,7 @@ import { Document } from '../../documents/document.model';
 import { SavePageSelectionsDto } from '../dto/save-page-selections.dto';
 import { ChecklistProgress } from '../helpers/case-file-checklist.calculator';
 import {
+  findDiscardedPage,
   findPageOutOfRange,
   findSharedPage,
   uniquePages,
@@ -90,7 +91,7 @@ export class CaseFilePageSelectionsService {
       ...selection,
       pages: uniquePages(selection.pages),
     }));
-    this.assertValidPages(selections, document.pageCount);
+    this.assertValidPages(selections, document);
     await this.assertRequirementsAccept(caseFile, selections);
 
     const created = await this.sequelize.transaction(async (transaction) => {
@@ -153,7 +154,7 @@ export class CaseFilePageSelectionsService {
   ): Promise<Document> {
     const document = await this.documentModel.findOne({
       where: { id: documentId, companyId: caseFile.companyId },
-      attributes: ['id', 'patientId', 'pageCount'],
+      attributes: ['id', 'patientId', 'pageCount', 'discardedPages'],
     });
     if (!document)
       throw new NotFoundException('Documento no encontrado o no autorizado');
@@ -168,7 +169,7 @@ export class CaseFilePageSelectionsService {
 
   private assertValidPages(
     selections: SavePageSelectionsDto['selections'],
-    pageCount: number | null,
+    { pageCount, discardedPages }: Document,
   ): void {
     const outOfRange = findPageOutOfRange(selections, pageCount);
     if (outOfRange !== undefined) {
@@ -180,6 +181,12 @@ export class CaseFilePageSelectionsService {
     if (shared !== undefined) {
       throw new BadRequestException(
         `La hoja ${shared} está asociada a más de un tipo de documento`,
+      );
+    }
+    const discarded = findDiscardedPage(selections, discardedPages);
+    if (discarded !== undefined) {
+      throw new BadRequestException(
+        `La hoja ${discarded} está descartada: restaurala antes de asociarla`,
       );
     }
   }

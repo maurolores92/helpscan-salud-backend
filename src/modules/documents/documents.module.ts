@@ -14,6 +14,7 @@ import { PatientsModule } from '../patients/patients.module';
 import { DocumentToolsController } from './document-tools.controller';
 import { DocumentBundleService } from './services/document-bundle.service';
 import { DocumentBatchPatientDetectorService } from './services/document-batch-patient-detector.service';
+import { DocumentPageDiscardService } from './services/document-page-discard.service';
 import { DocumentDerivedStorageService } from './services/document-derived-storage.service';
 import { DocumentSplitSuggestionService } from './services/document-split-suggestion.service';
 import { DocumentSplitService } from './services/document-split.service';
@@ -63,6 +64,7 @@ import { PlansModule } from '../plans/plans.module';
     TenantInboxWatcherService,
     DocumentsService,
     DocumentDerivedStorageService,
+    DocumentPageDiscardService,
     DocumentSplitService,
     DocumentSplitSuggestionService,
     DocumentPatientAssignmentService,
