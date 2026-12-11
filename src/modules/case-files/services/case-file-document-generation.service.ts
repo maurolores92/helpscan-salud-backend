@@ -28,6 +28,7 @@ import { CaseFileDocument } from '../models/case-file-document.model';
 import { CaseFile } from '../models/case-file.model';
 import { CaseFileStatusService } from './case-file-status.service';
 import { CaseFilesService } from './case-files.service';
+import { caseFileAuditContext } from '../helpers/case-file-audit-context';
 
 export interface GeneratedCaseFileDocument {
   requirementId: number;
@@ -102,8 +103,7 @@ export class CaseFileDocumentGenerationService {
 
     await this.auditService.log({
       action: AuditAction.CREATE,
-      entity: 'CaseFile',
-      entityId: caseFileId,
+      ...caseFileAuditContext(caseFile),
       companyId,
       userId: user?.id,
       description: `Se generaron ${generated.length} documentos del expediente #${caseFileId} a partir de las hojas asociadas`,

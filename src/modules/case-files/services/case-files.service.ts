@@ -9,51 +9,18 @@ import { AuditAction } from '../../audit/audit.model';
 import { AuditService } from '../../audit/audit.service';
 import { BenefitTypeRequirement } from '../../benefit-types/models/benefit-type-requirement.model';
 import { BenefitType } from '../../benefit-types/models/benefit-type.model';
-import { ClinicalDocumentType } from '../../benefit-types/models/clinical-document-type.model';
-import { Document } from '../../documents/document.model';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { Patient } from '../../patients/patient.model';
 import { CreateCaseFileDto } from '../dto/create-case-file.dto';
 import { QueryCaseFileDto } from '../dto/query-case-file.dto';
 import { UpdateCaseFileDto } from '../dto/update-case-file.dto';
 import { calculateChecklistProgress } from '../helpers/case-file-checklist.calculator';
-import {
-  AttachmentLike,
-  buildCaseFileChecklist,
-  RequirementLike,
-} from '../helpers/case-file-checklist.mapper';
 import { buildCaseFileListWhere } from '../helpers/case-file-query.helper';
 import { CaseFileDocument } from '../models/case-file-document.model';
 import { CaseFile } from '../models/case-file.model';
-import { CaseFileStatusService } from './case-file-status.service';
-
-const AUDIT_ENTITY = 'CaseFile';
-const PATIENT_ATTRIBUTES = [
-  'id',
-  'lastName',
-  'firstName',
-  'documentType',
-  'documentNumber',
-  'healthInsurer',
-  'affiliateNumber',
-];
-const DOCUMENT_ATTRIBUTES = [
-  'id',
-  'title',
-  'originalName',
-  'documentType',
-  'pageCount',
-  'status',
-  'createdAt',
-  'signedAt',
-  'signatureInfo',
-];
-
-/** Forma plana del detalle (con includes) que devuelve `toJSON()`. */
-type CaseFileDetailJson = Record<string, unknown> & {
-  attachments?: AttachmentLike[];
-  benefitType: Record<string, unknown> & { requirements?: RequirementLike[] };
-};
+import { CaseFileDetailService } from './case-file-detail.service';
+import { CASE_FILE_PATIENT_ATTRIBUTES } from '../helpers/case-file-attributes';
+import { caseFileAuditContext } from '../helpers/case-file-audit-context';
 
 const trimOrNull = (value?: string | null) => value?.trim() || null;
 
@@ -69,7 +36,7 @@ export class CaseFilesService {
     private readonly requirementModel: typeof BenefitTypeRequirement,
     @InjectModel(CaseFileDocument)
     private readonly attachmentModel: typeof CaseFileDocument,
-    private readonly statusService: CaseFileStatusService,
+    private readonly detailService: CaseFileDetailService,
     private readonly auditService: AuditService,
     private readonly notificationsService: NotificationsService,
   ) {}
@@ -95,7 +62,11 @@ export class CaseFilesService {
         'updatedAt',
       ],
       include: [
-        { model: Patient, as: 'patient', attributes: PATIENT_ATTRIBUTES },
+        {
+          model: Patient,
+          as: 'patient',
+          attributes: CASE_FILE_PATIENT_ATTRIBUTES,
+        },
         { model: BenefitType, as: 'benefitType', attributes: ['id', 'name'] },
       ],
       order: [['updatedAt', 'DESC']],
@@ -129,85 +100,9 @@ export class CaseFilesService {
     return { data, total: count, page, limit };
   }
 
-  /** Detalle con checklist. Recalcula el estado (por si cambió la configuración) y audita la consulta. */
-  async findById(id: number, user: any) {
-    const companyId = requireTenantCompanyId(user);
-    await this.statusService.refresh(await this.findOwned(id, companyId), user);
-
-    const caseFile = await this.caseFileModel.findOne({
-      where: { id, companyId },
-      include: [
-        { model: Patient, as: 'patient', attributes: PATIENT_ATTRIBUTES },
-        {
-          model: BenefitType,
-          as: 'benefitType',
-          attributes: ['id', 'name', 'healthInsurer', 'outputMode'],
-          include: [
-            {
-              model: BenefitTypeRequirement,
-              as: 'requirements',
-              attributes: [
-                'id',
-                'documentTypeId',
-                'position',
-                'isRequired',
-                'allowMultiple',
-                'notes',
-              ],
-              include: [
-                {
-                  model: ClinicalDocumentType,
-                  as: 'documentType',
-                  attributes: ['id', 'name'],
-                },
-              ],
-            },
-          ],
-        },
-        {
-          model: CaseFileDocument,
-          as: 'attachments',
-          attributes: [
-            'id',
-            'requirementId',
-            'position',
-            'pageFrom',
-            'pageTo',
-            'pages',
-            'title',
-            'createdAt',
-          ],
-          include: [
-            {
-              model: Document,
-              as: 'document',
-              attributes: DOCUMENT_ATTRIBUTES,
-            },
-          ],
-        },
-      ],
-    });
-    if (!caseFile)
-      throw new NotFoundException('Expediente no encontrado o no autorizado');
-
-    await this.auditService.log({
-      action: AuditAction.READ,
-      entity: AUDIT_ENTITY,
-      entityId: id,
-      companyId,
-      userId: user?.id,
-      description: `Consulta del expediente #${id}`,
-    });
-
-    const { attachments, benefitType, ...rest } =
-      caseFile.toJSON<CaseFileDetailJson>();
-    const { requirements, ...benefitTypeInfo } = benefitType;
-
-    return {
-      ...rest,
-      benefitType: benefitTypeInfo,
-      ...buildCaseFileChecklist(requirements ?? [], attachments ?? []),
-    };
+  /** Detalle con checklist: delegado en `CaseFileDetailService`. */
+  findById(id: number, user: any) {
+    return this.detailService.findById(id, user);
   }
 
   async create(dto: CreateCaseFileDto, user: any) {
@@ -229,8 +124,7 @@ export class CaseFilesService {
 
     await this.auditService.log({
       action: AuditAction.CREATE,
-      entity: AUDIT_ENTITY,
-      entityId: caseFile.id,
+      ...caseFileAuditContext(caseFile),
       companyId,
       userId: user?.id,
       payload: {
@@ -259,8 +153,7 @@ export class CaseFilesService {
 
     await this.auditService.log({
       action: AuditAction.UPDATE,
-      entity: AUDIT_ENTITY,
-      entityId: id,
+      ...caseFileAuditContext(caseFile),
       companyId,
       userId: user?.id,
       payload: { caseFileId: id, changedFields: Object.keys(changes) },
@@ -277,8 +170,7 @@ export class CaseFilesService {
 
     await this.auditService.log({
       action: AuditAction.DELETE,
-      entity: AUDIT_ENTITY,
-      entityId: id,
+      ...caseFileAuditContext(caseFile),
       companyId,
       userId: user?.id,
       payload: {

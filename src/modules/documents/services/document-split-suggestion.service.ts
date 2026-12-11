@@ -22,6 +22,7 @@ import {
 } from '../helpers/split-suggestion.parser';
 import { DocumentAiExtractorService } from './document-ai-extractor.service';
 import { GeminiDocumentClient } from './gemini-document.client';
+import { documentAuditContext } from '../helpers/document-audit-context';
 
 export interface SplitSuggestionResponse {
   pageCount: number;
@@ -96,8 +97,7 @@ export class DocumentSplitSuggestionService {
     });
     await this.auditService.log({
       action: AuditAction.AI_QUERY,
-      entity: 'Document',
-      entityId: document.id,
+      ...documentAuditContext(document),
       companyId,
       userId: user?.id,
       description: `Sugerencia de separación con IA para '${document.originalName}' (${groups.length} grupos)`,

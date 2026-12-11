@@ -88,6 +88,7 @@ const createService = async (
           return Promise.resolve(document);
         },
       ),
+      findCaseFileIds: jest.fn().mockResolvedValue([]),
     },
     userSignatures: {
       readSignaturePng: jest
@@ -98,7 +99,10 @@ const createService = async (
             : overrides.signature,
         ),
     },
-    auditService: { log: jest.fn().mockResolvedValue(undefined) },
+    auditService: {
+      log: jest.fn().mockResolvedValue(undefined),
+      logMany: jest.fn().mockResolvedValue(undefined),
+    },
   };
   const service = new DocumentSigningService(
     deps.documentModel as any,

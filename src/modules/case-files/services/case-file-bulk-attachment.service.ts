@@ -17,6 +17,7 @@ import { ChecklistProgress } from '../helpers/case-file-checklist.calculator';
 import { CaseFileDocument } from '../models/case-file-document.model';
 import { CaseFileStatusService } from './case-file-status.service';
 import { CaseFilesService } from './case-files.service';
+import { caseFileAuditContext } from '../helpers/case-file-audit-context';
 
 export interface BulkAttachmentResult {
   attached: number;
@@ -114,9 +115,8 @@ export class CaseFileBulkAttachmentService {
     });
 
     await this.auditService.log({
-      action: AuditAction.UPDATE,
-      entity: 'CaseFile',
-      entityId: caseFileId,
+      action: AuditAction.ATTACH,
+      ...caseFileAuditContext(caseFile),
       companyId,
       userId: user?.id,
       description: `${plan.toAttach.length} documentos adjuntados al expediente #${caseFileId}`,

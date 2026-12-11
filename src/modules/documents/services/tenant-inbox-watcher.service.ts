@@ -28,6 +28,7 @@ import {
   moveInboxFileToVault,
 } from '../helpers/document-storage.helper';
 import { parsePdfBuffer } from '../helpers/pdf-parse.helper';
+import { documentAuditContext } from '../helpers/document-audit-context';
 
 export interface InboxSyncSummary {
   syncedCount: number;
@@ -447,8 +448,7 @@ export class TenantInboxWatcherService
 
           await this.auditService.log({
             action: AuditAction.UPLOAD,
-            entity: 'Document',
-            entityId: doc.id,
+            ...documentAuditContext(doc),
             companyId,
             userId: actorUserId,
             payload: {

@@ -24,6 +24,7 @@ import { CaseFileDocument } from '../models/case-file-document.model';
 import { CaseFile } from '../models/case-file.model';
 import { CaseFileStatusService } from './case-file-status.service';
 import { CaseFilesService } from './case-files.service';
+import { caseFileAuditContext } from '../helpers/case-file-audit-context';
 
 export interface PageSelectionView {
   id: number;
@@ -126,9 +127,8 @@ export class CaseFilePageSelectionsService {
     });
 
     await this.auditService.log({
-      action: AuditAction.UPDATE,
-      entity: 'CaseFile',
-      entityId: caseFileId,
+      action: AuditAction.ATTACH,
+      ...caseFileAuditContext(caseFile),
       companyId,
       userId: user?.id,
       description: `Hojas del documento #${document.id} asociadas a ${selections.length} tipos de documento del expediente #${caseFileId}`,

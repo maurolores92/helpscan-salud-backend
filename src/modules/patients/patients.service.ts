@@ -1,4 +1,8 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Op } from 'sequelize';
 import { requireTenantCompanyId } from '../../common/utils/tenant-scope.util';
@@ -33,7 +37,8 @@ const LIST_ATTRIBUTES = [
   'updatedAt',
 ];
 
-const fullName = (patient: Pick<Patient, 'lastName' | 'firstName'>) => `${patient.lastName}, ${patient.firstName}`;
+const fullName = (patient: Pick<Patient, 'lastName' | 'firstName'>) =>
+  `${patient.lastName}, ${patient.firstName}`;
 
 /** Alta, consulta, edición y baja lógica de pacientes de la institución (aislado por `companyId`). */
 @Injectable()
@@ -71,6 +76,7 @@ export class PatientsService {
       action: AuditAction.READ,
       entity: AUDIT_ENTITY,
       entityId: patient.id,
+      patientId: patient.id,
       companyId: patient.companyId,
       userId: user?.id,
       description: `Consulta de la ficha del paciente ${fullName(patient)}`,
@@ -95,9 +101,14 @@ export class PatientsService {
       action: AuditAction.CREATE,
       entity: AUDIT_ENTITY,
       entityId: patient.id,
+      patientId: patient.id,
       companyId,
       userId: user?.id,
-      payload: { patientId: patient.id, name: fullName(patient), documentNumber: patient.documentNumber },
+      payload: {
+        patientId: patient.id,
+        name: fullName(patient),
+        documentNumber: patient.documentNumber,
+      },
     });
 
     return patient;
@@ -107,15 +118,22 @@ export class PatientsService {
     const companyId = requireTenantCompanyId(user);
     const patient = await this.findOwned(id, companyId);
     const data = normalizePatientInput(dto);
-    await this.assertUniqueIdentifiers(companyId, { ...patient.get(), ...data }, patient.id);
+    await this.assertUniqueIdentifiers(
+      companyId,
+      { ...patient.get(), ...data },
+      patient.id,
+    );
 
-    const changedFields = Object.keys(data).filter(key => patient.get(key) !== data[key as keyof UpdatePatientDto]);
+    const changedFields = Object.keys(data).filter(
+      (key) => patient.get(key) !== data[key as keyof UpdatePatientDto],
+    );
     await patient.update({ ...data, updatedByUserId: user?.id ?? null });
 
     await this.auditService.log({
       action: AuditAction.UPDATE,
       entity: AUDIT_ENTITY,
       entityId: patient.id,
+      patientId: patient.id,
       companyId,
       userId: user?.id,
       payload: { patientId: patient.id, changedFields },
@@ -135,6 +153,7 @@ export class PatientsService {
       action: AuditAction.DELETE,
       entity: AUDIT_ENTITY,
       entityId: id,
+      patientId: id,
       companyId,
       userId: user?.id,
       payload: { patientId: id, name },
@@ -153,8 +172,11 @@ export class PatientsService {
   }
 
   private async findOwned(id: number, companyId: number): Promise<Patient> {
-    const patient = await this.patientModel.findOne({ where: { id, companyId } });
-    if (!patient) throw new NotFoundException('Paciente no encontrado o no autorizado');
+    const patient = await this.patientModel.findOne({
+      where: { id, companyId },
+    });
+    if (!patient)
+      throw new NotFoundException('Paciente no encontrado o no autorizado');
 
     return patient;
   }
@@ -177,15 +199,23 @@ export class PatientsService {
         },
         attributes: ['id'],
       });
-      if (duplicate) throw new ConflictException('Ya existe un paciente con ese documento');
+      if (duplicate)
+        throw new ConflictException('Ya existe un paciente con ese documento');
     }
 
     if (data.clinicalRecordNumber) {
       const duplicate = await this.patientModel.findOne({
-        where: { companyId, clinicalRecordNumber: data.clinicalRecordNumber, ...excludeSelf },
+        where: {
+          companyId,
+          clinicalRecordNumber: data.clinicalRecordNumber,
+          ...excludeSelf,
+        },
         attributes: ['id'],
       });
-      if (duplicate) throw new ConflictException('Ya existe un paciente con ese N° de historia clínica');
+      if (duplicate)
+        throw new ConflictException(
+          'Ya existe un paciente con ese N° de historia clínica',
+        );
     }
   }
 }

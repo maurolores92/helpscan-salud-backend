@@ -20,6 +20,7 @@ import {
 import { DocumentDerivedStorageService } from './document-derived-storage.service';
 import { PdfEditingLoaderService } from './pdf-editing-loader.service';
 import { SignedPagesCarryOverService } from './signed-pages-carry-over.service';
+import { documentAuditContext } from '../helpers/document-audit-context';
 
 export interface SplitResultItem {
   segmentIndex: number;
@@ -112,8 +113,7 @@ export class DocumentSplitService {
 
     await this.auditService.log({
       action: AuditAction.CREATE,
-      entity: 'Document',
-      entityId: parent.id,
+      ...documentAuditContext(parent),
       companyId,
       userId: user?.id,
       description: `Se separó '${parent.originalName}' en ${results.length} documentos`,

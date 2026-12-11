@@ -9,6 +9,7 @@ import { RejectDocumentDto } from '../dto/reject-document.dto';
 import { ValidateDocumentDto } from '../dto/validate-document.dto';
 import { DocumentProcessingQueueService } from './document-processing-queue.service';
 import { DocumentQueryService } from './document-query.service';
+import { documentAuditContext } from '../helpers/document-audit-context';
 
 const REVIEWABLE_FIELDS: Array<keyof ValidateDocumentDto> = [
   'documentType',
@@ -62,8 +63,7 @@ export class DocumentReviewService {
 
     await this.auditService.log({
       action: AuditAction.UPDATE,
-      entity: 'Document',
-      entityId: doc.id,
+      ...documentAuditContext(doc),
       companyId: doc.companyId,
       userId,
       payload: changes,
@@ -101,8 +101,7 @@ export class DocumentReviewService {
 
     await this.auditService.log({
       action: AuditAction.STATUS_CHANGE,
-      entity: 'Document',
-      entityId: doc.id,
+      ...documentAuditContext(doc),
       companyId: doc.companyId,
       userId,
       description: `Documento #${doc.id} ('${doc.originalName}') rechazado: ${dto.reason}`,
@@ -140,8 +139,7 @@ export class DocumentReviewService {
 
     await this.auditService.log({
       action: AuditAction.STATUS_CHANGE,
-      entity: 'Document',
-      entityId: doc.id,
+      ...documentAuditContext(doc),
       companyId: doc.companyId,
       userId: actorUserId,
       description: `Se reinició la extracción de '${doc.originalName}'`,

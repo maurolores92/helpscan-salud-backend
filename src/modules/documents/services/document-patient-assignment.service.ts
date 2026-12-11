@@ -6,13 +6,13 @@ import {
 import { InjectModel } from '@nestjs/sequelize';
 import { Op } from 'sequelize';
 import { requireTenantCompanyId } from '../../../common/utils/tenant-scope.util';
-import { AuditAction } from '../../audit/audit.model';
 import { AuditService } from '../../audit/audit.service';
 import { CaseFileDocument } from '../../case-files/models/case-file-document.model';
 import { CaseFile } from '../../case-files/models/case-file.model';
 import { Patient } from '../../patients/patient.model';
 import { Document } from '../document.model';
 import { AssignDocumentsPatientDto } from '../dto/assign-documents-patient.dto';
+import { buildPatientAssignmentAuditEntries } from '../helpers/patient-assignment-audit.builder';
 
 export interface PatientAssignmentResult {
   updated: number;
@@ -63,20 +63,14 @@ export class DocumentPatientAssignmentService {
         { patientId: patient?.id ?? null },
         { where: { id: changing.map((document) => document.id), companyId } },
       );
-      await this.auditService.log({
-        action: AuditAction.UPDATE,
-        entity: 'Document',
-        companyId,
-        userId: user?.id,
-        description: patient
-          ? `${changing.length} documentos asociados al paciente #${patient.id}`
-          : `${changing.length} documentos desasociados de su paciente`,
-        payload: {
-          operation: 'assign_patient',
-          patientId: patient?.id ?? null,
-          documentIds: changing.map((document) => document.id),
-        },
-      });
+      await this.auditService.logMany(
+        buildPatientAssignmentAuditEntries(
+          changing,
+          patient,
+          companyId,
+          user?.id,
+        ),
+      );
     }
 
     // Asignar un paciente resuelve cualquier sugerencia pendiente de esos documentos.

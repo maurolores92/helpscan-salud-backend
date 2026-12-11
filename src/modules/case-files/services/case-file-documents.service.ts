@@ -16,6 +16,7 @@ import { CaseFileDocument } from '../models/case-file-document.model';
 import { CaseFile } from '../models/case-file.model';
 import { CaseFileStatusService } from './case-file-status.service';
 import { CaseFilesService } from './case-files.service';
+import { caseFileAuditContext } from '../helpers/case-file-audit-context';
 
 /** Adjunta y quita documentos de los requisitos de un expediente, recalculando su estado. */
 @Injectable()
@@ -74,9 +75,8 @@ export class CaseFileDocumentsService {
       await document.update({ patientId: caseFile.patientId });
 
     await this.auditService.log({
-      action: AuditAction.UPDATE,
-      entity: 'CaseFile',
-      entityId: caseFileId,
+      action: AuditAction.ATTACH,
+      ...caseFileAuditContext(caseFile),
       companyId,
       userId: user?.id,
       description: `Documento #${document.id} adjuntado al expediente #${caseFileId}`,
@@ -114,9 +114,8 @@ export class CaseFileDocumentsService {
     await attachment.destroy();
 
     await this.auditService.log({
-      action: AuditAction.UPDATE,
-      entity: 'CaseFile',
-      entityId: caseFileId,
+      action: AuditAction.DETACH,
+      ...caseFileAuditContext(caseFile),
       companyId,
       userId: user?.id,
       description: `Documento #${documentId} quitado del expediente #${caseFileId}`,

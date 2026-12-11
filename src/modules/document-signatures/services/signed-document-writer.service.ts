@@ -109,6 +109,15 @@ export class SignedDocumentWriterService {
     return document;
   }
 
+  /** Expedientes en los que está adjunto el documento (para vincular la firma a sus historiales). */
+  async findCaseFileIds(documentId: number): Promise<number[]> {
+    const attachments = await this.attachmentModel.findAll({
+      where: { documentId },
+      attributes: ['caseFileId'],
+    });
+    return [...new Set(attachments.map((item) => item.caseFileId))];
+  }
+
   private signatureFields(version: SignedVersion) {
     return {
       signedAt: new Date(version.signatureInfo.signedAt),

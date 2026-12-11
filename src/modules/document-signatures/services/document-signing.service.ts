@@ -29,6 +29,7 @@ import {
 } from '../helpers/signature-caption.formatter';
 import { drawSignatureStamp } from '../helpers/signature-stamp.renderer';
 import { SignedDocumentWriterService } from './signed-document-writer.service';
+import { documentAuditContext } from '../../documents/helpers/document-audit-context';
 
 export interface SignDocumentResult {
   originalDocumentId: number;
@@ -130,10 +131,13 @@ export class DocumentSigningService {
     const signedPages = [...new Set(added.map((item) => item.page))].sort(
       (a, b) => a - b,
     );
-    await this.auditService.log({
-      action: AuditAction.UPDATE,
-      entity: 'Document',
-      entityId: document.id,
+    // Un registro por expediente donde está adjunto: la firma aparece en el historial de cada uno
+    const entry = {
+      action: AuditAction.SIGN,
+      ...documentAuditContext({
+        id: document.id,
+        patientId: document.patientId ?? current.patientId,
+      }),
       companyId,
       userId,
       description: `${signerName} firmó electrónicamente '${current.originalName}' (${signedPages.length === 1 ? 'hoja' : 'hojas'} ${formatPageRanges(signedPages)})`,
@@ -146,7 +150,13 @@ export class DocumentSigningService {
         certificate: sealed.certificateSubject,
         replacedAttachments,
       },
-    });
+    };
+    const caseFileIds = await this.writer.findCaseFileIds(document.id);
+    await this.auditService.logMany(
+      caseFileIds.length
+        ? caseFileIds.map((caseFileId) => ({ ...entry, caseFileId }))
+        : [entry],
+    );
 
     return {
       originalDocumentId: current.id,

@@ -22,6 +22,7 @@ import {
   DocumentUploadQueueService,
   UploadQueueSource,
 } from './document-upload-queue.service';
+import { documentAuditContext } from '../helpers/document-audit-context';
 
 export interface DocumentUploader {
   id: number;
@@ -263,8 +264,7 @@ export class DocumentIngestionService {
 
     await this.auditService.log({
       action: AuditAction.UPLOAD,
-      entity: 'Document',
-      entityId: document.id,
+      ...documentAuditContext(document),
       companyId: params.companyId,
       userId: params.actorUserId ?? undefined,
       payload: {

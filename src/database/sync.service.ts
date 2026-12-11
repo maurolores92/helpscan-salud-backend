@@ -7,6 +7,10 @@ import {
   SCHEMA_PATCH_STATEMENTS,
   SINGLE_COLUMN_INDEXES,
 } from './schema-patch.statements';
+import {
+  AUDIT_CONTEXT_BACKFILL_STATEMENTS,
+  AUDIT_CONTEXT_COLUMN_STATEMENTS,
+} from './audit-context.statements';
 
 @Injectable()
 export class SyncService implements OnModuleInit {
@@ -70,6 +74,8 @@ export class SyncService implements OnModuleInit {
       }
     }
 
+    const auditContextExisted = await this.columnExists('audits', 'patient_id');
+
     this.logger.log('Sincronizando modelos de HelpScan Salud...');
     for (const modelName of syncOrder) {
       const model = models[modelName];
@@ -79,6 +85,7 @@ export class SyncService implements OnModuleInit {
     }
 
     await this.ensureIndexes();
+    await this.ensureAuditContext(auditContextExisted);
 
     try {
       await this.seedService.seedAll();
@@ -108,6 +115,39 @@ export class SyncService implements OnModuleInit {
       try {
         await this.sequelize.query(sql);
       } catch {}
+    }
+  }
+
+  private async columnExists(table: string, column: string): Promise<boolean> {
+    try {
+      const [rows] = await this.sequelize.query(
+        `SELECT 1 FROM information_schema.columns WHERE table_name = :table AND column_name = :column LIMIT 1;`,
+        { replacements: { table, column } },
+      );
+      return rows.length > 0;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Agrega las columnas de contexto de auditoría y, si recién se crearon, completa el historial existente. */
+  private async ensureAuditContext(alreadyExisted: boolean) {
+    for (const sql of AUDIT_CONTEXT_COLUMN_STATEMENTS) {
+      try {
+        await this.sequelize.query(sql);
+      } catch {}
+    }
+    if (alreadyExisted) return;
+
+    this.logger.log(
+      'Completando paciente/expediente en auditorías históricas...',
+    );
+    for (const sql of AUDIT_CONTEXT_BACKFILL_STATEMENTS) {
+      try {
+        await this.sequelize.query(sql);
+      } catch (error: any) {
+        this.logger.warn(`Backfill de auditoría omitido: ${error.message}`);
+      }
     }
   }
 

@@ -5,6 +5,7 @@ import { NotificationsService } from '../../notifications/notifications.service'
 import { TenantQuotasService } from '../../plans/services/tenant-quotas.service';
 import { Document } from '../document.model';
 import { DocumentExtractionResult } from '../extraction/document-extraction.types';
+import { documentAuditContext } from '../helpers/document-audit-context';
 
 /**
  * Efectos de un procesamiento OCR/IA exitoso: consumo del plan, auditoría y notificación.
@@ -47,8 +48,7 @@ export class DocumentProcessingReporterService {
   ) {
     await this.auditService.log({
       action: AuditAction.UPDATE,
-      entity: 'Document',
-      entityId: doc.id,
+      ...documentAuditContext(doc),
       companyId: doc.companyId,
       userId: targetUserId ?? undefined,
       payload: {

@@ -23,6 +23,9 @@ export enum AuditAction {
   DOWNLOAD = 'DOWNLOAD',
   PROCESS_DOCUMENT = 'PROCESS_DOCUMENT',
   AI_QUERY = 'AI_QUERY',
+  SIGN = 'SIGN',
+  ATTACH = 'ATTACH',
+  DETACH = 'DETACH',
 }
 
 export const AuditActionLabel: Record<AuditAction, string> = {
@@ -37,6 +40,9 @@ export const AuditActionLabel: Record<AuditAction, string> = {
   [AuditAction.DOWNLOAD]: 'Descargar archivo',
   [AuditAction.PROCESS_DOCUMENT]: 'Procesar documento con IA',
   [AuditAction.AI_QUERY]: 'Consulta inteligente',
+  [AuditAction.SIGN]: 'Firmar documento',
+  [AuditAction.ATTACH]: 'Adjuntar documento',
+  [AuditAction.DETACH]: 'Quitar documento',
 };
 
 export const EntityLabel: Record<string, string> = {
@@ -92,6 +98,12 @@ export function buildAuditDescription(
       return `Procesamiento inteligente de ${entityLabel}`;
     case AuditAction.AI_QUERY:
       return `Consulta IA realizada`;
+    case AuditAction.SIGN:
+      return `Se ha firmado un ${entityLabel}`;
+    case AuditAction.ATTACH:
+      return `Se adjuntó un documento a ${entityLabel}`;
+    case AuditAction.DETACH:
+      return `Se quitó un documento de ${entityLabel}`;
     default:
       return `Acción sobre ${entityLabel}`;
   }
@@ -132,6 +144,14 @@ export class AuditLog extends Model {
 
   @Column({ type: DataType.STRING, allowNull: true })
   declare userName: string;
+
+  /** Paciente al que refiere el evento (directo o vía documento / expediente). Sin FK: la auditoría sobrevive a bajas. */
+  @Column({ type: DataType.INTEGER, allowNull: true, field: 'patient_id' })
+  declare patientId: number | null;
+
+  /** Expediente al que refiere el evento, si corresponde. */
+  @Column({ type: DataType.INTEGER, allowNull: true, field: 'case_file_id' })
+  declare caseFileId: number | null;
 
   @ForeignKey(() => Company)
   @Column({ type: DataType.INTEGER, allowNull: true, field: 'company_id' })

@@ -14,6 +14,7 @@ import { CaseFileBulkAttachmentService } from './services/case-file-bulk-attachm
 import { CaseFileDocumentGenerationService } from './services/case-file-document-generation.service';
 import { CaseFilePageSelectionsService } from './services/case-file-page-selections.service';
 import { CaseFileStatusService } from './services/case-file-status.service';
+import { CaseFileDetailService } from './services/case-file-detail.service';
 import { CaseFilesService } from './services/case-files.service';
 
 @Module({
@@ -33,6 +34,7 @@ import { CaseFilesService } from './services/case-files.service';
     CaseFilePageSelectionsService,
     CaseFileDocumentGenerationService,
     CaseFileStatusService,
+    CaseFileDetailService,
   ],
   exports: [SequelizeModule, CaseFilesService],
 })

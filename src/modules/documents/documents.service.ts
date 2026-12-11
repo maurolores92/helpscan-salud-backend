@@ -21,6 +21,7 @@ import { DocumentReviewService } from './services/document-review.service';
 import { DocumentUploadQueueService } from './services/document-upload-queue.service';
 import { TenantInboxWatcherService } from './services/tenant-inbox-watcher.service';
 import { DocumentListScope } from './dto/query-document.dto';
+import { documentAuditContext } from './helpers/document-audit-context';
 
 /**
  * Fachada del módulo de documentos: delega ingesta, consultas y revisión en sub-servicios
@@ -124,8 +125,7 @@ export class DocumentsService {
 
     await this.auditService.log({
       action: AuditAction.DELETE,
-      entity: 'Document',
-      entityId: id,
+      ...documentAuditContext(doc),
       companyId: doc.companyId,
       userId: actorUserId,
       description: `Se eliminó el documento PDF '${doc.originalName}'`,
@@ -148,19 +148,17 @@ export class DocumentsService {
       await this.destroyWithFile(doc);
     }
 
-    if (docs.length > 0) {
-      const names = docs.slice(0, 5).map((doc) => doc.originalName);
-      const extra = docs.length > 5 ? ` y ${docs.length - 5} más` : '';
-      await this.auditService.log({
+    // Un registro por documento: cada paciente ve la baja en su propio historial
+    await this.auditService.logMany(
+      docs.map((doc) => ({
         action: AuditAction.DELETE,
-        entity: 'Document',
-        entityId: ids[0],
+        ...documentAuditContext(doc),
         companyId: scopedCompanyId,
         userId: actorUserId,
-        payload: { ids: docs.map((doc) => doc.id) },
-        description: `Se eliminaron en lote ${docs.length} documentos PDF: [${names.join(', ')}${extra}]`,
-      });
-    }
+        description: `Se eliminó en lote el documento PDF '${doc.originalName}'`,
+        payload: { bulkCount: docs.length },
+      })),
+    );
 
     return {
       success: true,
